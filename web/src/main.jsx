@@ -1,5 +1,4 @@
-import '@fontsource-variable/host-grotesk';
-import '@fontsource-variable/doto';
+import '@fontsource-variable/urbanist';
 import './styles/base.css';
 import './styles/site.css';
 import './styles/app.css';

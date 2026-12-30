@@ -9,10 +9,12 @@ export class CrashScreen extends Component {
   render() {
     if (!this.state.broken) return this.props.children;
     return (
-      <main className="lost" role="alert">
-        <h1>Something broke on this page</h1>
-        <p>Reloading usually fixes it. Nothing you said was saved.</p>
-        <button type="button" className="button solid" onClick={() => window.location.assign('/')}>Reload</button>
+      <main className="center-stage" role="alert">
+        <div className="glass panel is-centered">
+          <h1>Something broke on this page</h1>
+          <p>Reloading usually fixes it. Nothing you said was saved.</p>
+          <button type="button" className="button solid" onClick={() => window.location.assign('/')}>Reload</button>
+        </div>
       </main>
     );
   }

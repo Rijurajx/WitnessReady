@@ -11,7 +11,7 @@ export const PracticeRow = ({ session }) => (
       <span className={`row-mark ${session.completed ? 'is-done' : ''}`} aria-hidden="true" />
       <span className="row-main"><strong>{dayAndTime(session.startedAt)}</strong><small>{reached(session)}</small></span>
       <span className="row-time">{clock(session.durationMs)}</span>
-      <ChevronRight size={18} aria-hidden="true" />
+      <ChevronRight size={18} strokeWidth={1.5} aria-hidden="true" />
     </Link>
   </li>
 );

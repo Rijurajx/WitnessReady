@@ -1,14 +1,17 @@
 import { ChevronDown, CornerDownLeft, FileCheck2 } from 'lucide-react';
-import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useInView } from 'motion/react';
+import { useEffect, useState } from 'react';
 import { latenessCase } from '../../../src/case.js';
 import { instantAnswer } from '../../../src/instant.js';
-import { Orb } from '../components/Orb.jsx';
+import { Arc } from '../components/Arc.jsx';
+import { Rings } from '../components/Rings.jsx';
 import { SiteFrame } from '../components/SiteFrame.jsx';
-import { Button, Reveal, Speaker } from '../components/ui.jsx';
+import { Button, Glass, Rise, Speaker } from '../components/ui.jsx';
 import { PEOPLE } from '../lib/people.js';
+import { useSectionScene } from '../lib/scene.js';
 
 const { employer } = latenessCase;
+const swap = { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8, transition: { duration: 0.18 } } };
 
 export function Landing() {
   return (
@@ -17,9 +20,8 @@ export function Landing() {
       <Hero />
       <Moment />
       <AskWitness />
-      <Stages />
-      <Promises />
-      <Questions />
+      <Hearing />
+      <Limits />
       <Closing />
     </SiteFrame>
   );
@@ -35,39 +37,35 @@ const OPENING = [
 
 function Hero() {
   const [index, setIndex] = useState(0);
-  const ref = useRef(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
-  const lift = useTransform(scrollYProgress, [0, 1], [0, 140]);
-  useEffect(() => {
-    const timer = setInterval(() => setIndex((i) => (i + 1) % OPENING.length), 4_200);
-    return () => clearInterval(timer);
-  }, []);
   const line = OPENING[index];
+  const ref = useSectionScene(PEOPLE[line.who].scene, true);
+  const here = useInView(ref);
+  useEffect(() => {
+    if (!here) return undefined;
+    const timer = setInterval(() => setIndex((i) => (i + 1) % OPENING.length), 5_200);
+    return () => clearInterval(timer);
+  }, [here]);
   return (
-    <section className="hero" ref={ref}>
+    <section className="hero wrap" ref={ref}>
       <div className="hero-words">
-        <motion.h1 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1 }}>
-          Practice your hearing before the real one
-        </motion.h1>
-        <motion.p initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.12 }}>
-          Rehearse an Illinois unemployment appeal out loud, with a simulated referee and an employer who remembers it differently.
-        </motion.p>
-        <motion.div className="actions" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.24 }}>
-          <Button to="/practice" look="glow" size="large" arrow>Start practicing</Button>
-          <Button size="large" look="glass" onClick={() => document.getElementById('moment').scrollIntoView({ behavior: 'smooth' })}>Try one moment</Button>
-        </motion.div>
+        <Rise as="h1">Practice your hearing before the real one</Rise>
+        <Rise as="p" delay={0.12}>Rehearse an Illinois unemployment appeal out loud, with a simulated referee and an employer who remembers it differently.</Rise>
+        <Rise className="actions" delay={0.24}>
+          <Button to="/practice" size="large" arrow>Start practicing</Button>
+          <Button size="large" look="soft" onClick={() => document.getElementById('moment').scrollIntoView({ behavior: 'smooth' })}>Try one moment</Button>
+        </Rise>
       </div>
-      <motion.div className="hero-orb" style={{ y: lift }} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1.6 }}>
-        <Orb speaker={line.who} mode="speaking" />
-      </motion.div>
-      <div className="hero-caption" aria-hidden="true">
-        <AnimatePresence mode="wait">
-          <motion.div key={index} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10, transition: { duration: 0.25 } }}>
-            <Speaker who={PEOPLE[line.who]} />
-            <p>{line.text}</p>
-          </motion.div>
-        </AnimatePresence>
-      </div>
+      <Glass className="hero-call" delay={0.35} aria-hidden="true">
+        <div className="hero-call-top">
+          <ul className="cast">
+            {['guide', 'referee', 'employer', 'you'].map((who) => <li key={who} className={who === line.who ? 'is-on' : ''}>{PEOPLE[who].name}</li>)}
+          </ul>
+          <Rings count={6} active={2} mode="speaking" />
+        </div>
+        <div className="hero-call-line">
+          <AnimatePresence mode="wait"><motion.p key={index} {...swap}>{line.text}</motion.p></AnimatePresence>
+        </div>
+      </Glass>
     </section>
   );
 }
@@ -90,37 +88,38 @@ function Moment() {
   const [choice, setChoice] = useState(null);
   const outcome = OUTCOMES[choice];
   const speaker = outcome ? outcome.who : 'employer';
+  const ref = useSectionScene(PEOPLE[speaker].scene, true);
   return (
-    <section className="wrap section" id="moment">
-      <Reveal className="section-head">
+    <section className="wrap section" id="moment" ref={ref}>
+      <Rise className="section-head">
         <h2>The hardest part is staying quiet</h2>
         <p>You are Jordan. You remember a chat about the holiday schedule. Then you hear this.</p>
-      </Reveal>
-      <Reveal className={`moment ${PEOPLE[speaker].className}`}>
-        <div className="moment-orb"><Orb speaker={speaker} mode="speaking" /></div>
+      </Rise>
+      <Glass className="panel moment">
+        <Rings count={5} active={outcome ? 3 : 1} mode="speaking" />
         <div className="moment-words" aria-live="polite">
           <AnimatePresence mode="wait">
-            <motion.div key={choice ?? 'claim'} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14, transition: { duration: 0.2 } }}>
+            <motion.div key={choice ?? 'claim'} {...swap}>
               <Speaker who={PEOPLE[speaker]} />
               <blockquote>{outcome ? outcome.text : CLAIM}</blockquote>
-              {outcome && <p className="moment-note">{outcome.note}</p>}
+              {outcome && <p>{outcome.note}</p>}
             </motion.div>
           </AnimatePresence>
-          <div className="actions">
-            {outcome ? (
-              <>
-                <Button to="/practice" arrow>Do the full hearing</Button>
-                <Button look="glass" onClick={() => setChoice(null)}>Hear it again</Button>
-              </>
-            ) : (
-              <>
-                <Button look="glass" onClick={() => setChoice('interrupt')}>“That’s not true!”</Button>
-                <Button look="glass" onClick={() => setChoice('wait')}>Let her finish</Button>
-              </>
-            )}
-          </div>
         </div>
-      </Reveal>
+        <div className="actions">
+          {outcome ? (
+            <>
+              <Button to="/practice" arrow>Do the full hearing</Button>
+              <Button look="soft" onClick={() => setChoice(null)}>Hear it again</Button>
+            </>
+          ) : (
+            <>
+              <Button look="soft" onClick={() => setChoice('interrupt')}>“That’s not true!”</Button>
+              <Button look="soft" onClick={() => setChoice('wait')}>Let her finish</Button>
+            </>
+          )}
+        </div>
+      </Glass>
     </section>
   );
 }
@@ -134,6 +133,7 @@ const SUGGESTED = [
 
 function AskWitness() {
   const [asked, setAsked] = useState(null);
+  const ref = useSectionScene('employer', Boolean(asked));
   const ask = (question) => {
     const id = instantAnswer(question);
     setAsked({ question, answer: employer.answers.find((a) => a.id === id) });
@@ -144,12 +144,32 @@ function AskWitness() {
     if (question) ask(question);
   };
   return (
-    <section className="wrap section ask">
-      <Reveal className="section-head">
+    <section className="wrap section" ref={ref}>
+      <Rise className="section-head">
         <h2>She can only say what’s in her file</h2>
         <p>AI never makes up an accusation here. Everything Ms. Carter says was written ahead of time and carries a source label. Go ahead, question her.</p>
-      </Reveal>
-      <Reveal className="ask-panel" delay={0.1}>
+      </Rise>
+      <Glass className="panel ask">
+        <div className="ask-answer" aria-live="polite">
+          <AnimatePresence mode="wait">
+            <motion.div key={asked?.question ?? 'none'} {...swap}>
+              <Speaker who={PEOPLE.employer} />
+              {!asked && <blockquote>What would you like to ask me?</blockquote>}
+              {asked?.answer && (
+                <>
+                  <blockquote>{asked.answer.text}</blockquote>
+                  <span className="source"><FileCheck2 size={16} strokeWidth={1.5} aria-hidden="true" /> From the fictional case file</span>
+                </>
+              )}
+              {asked && !asked.answer && (
+                <>
+                  <blockquote>That one isn’t an instant match.</blockquote>
+                  <p>In a practice hearing, AI picks which of her {employer.answers.length} written answers fits best. If none does, she says she has no answer today.</p>
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
         <div className="chips">
           {SUGGESTED.map((question) => (
             <button key={question} type="button" className="chip" aria-pressed={asked?.question === question} onClick={() => ask(question)}>{question}</button>
@@ -157,29 +177,9 @@ function AskWitness() {
         </div>
         <form className="ask-form" onSubmit={submit}>
           <input id="ask-witness" name="question" placeholder="Or ask your own question" aria-label="Your question for Ms. Carter" maxLength={200} autoComplete="off" />
-          <button className="icon-button is-solid" aria-label="Ask"><CornerDownLeft size={18} /></button>
+          <button className="icon-button is-solid" aria-label="Ask"><CornerDownLeft size={18} strokeWidth={1.75} /></button>
         </form>
-        <div className="ask-answer" aria-live="polite">
-          <AnimatePresence mode="wait">
-            <motion.div key={asked?.question ?? 'none'} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
-              {!asked && <p className="muted">Her answer appears here.</p>}
-              {asked?.answer && (
-                <>
-                  <Speaker who={PEOPLE.employer} />
-                  <blockquote>{asked.answer.text}</blockquote>
-                  <span className="source"><FileCheck2 size={15} aria-hidden="true" /> From the fictional case file</span>
-                </>
-              )}
-              {asked && !asked.answer && (
-                <>
-                  <p className="ask-miss">That one isn’t an instant match.</p>
-                  <p className="muted">In a practice hearing, AI picks which of her {employer.answers.length} written answers fits best. If none does, she says she has no answer today.</p>
-                </>
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </Reveal>
+      </Glass>
     </section>
   );
 }
@@ -193,25 +193,26 @@ const WALK = [
   { who: 'guide', title: 'Get feedback, try again', text: 'The guide quotes your own words back and offers a second try.' },
 ];
 
-function Stages() {
-  const ref = useRef(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.75', 'end 0.6'] });
+function Hearing() {
+  const [step, setStep] = useState(0);
+  const { who, title, text } = WALK[step];
+  const ref = useSectionScene(PEOPLE[who].scene, true);
   return (
-    <section className="wrap section stages" id="stages">
-      <Reveal className="section-head stages-head">
+    <section className="wrap section" id="hearing" ref={ref}>
+      <Rise className="section-head">
         <h2>One hearing, start to finish</h2>
-        <p>Speak or type your answers. Say “repeat” to hear something again, or “stop” to leave at any time.</p>
-        <Button to="/practice" look="glass" arrow>Open the practice room</Button>
-      </Reveal>
-      <ol className="walk" ref={ref}>
-        <motion.span className="walk-line" style={{ scaleY: scrollYProgress }} aria-hidden="true" />
-        {WALK.map(({ who, title, text }) => (
-          <Reveal as="li" key={title} className={PEOPLE[who].className}>
-            <h3>{title}</h3>
-            <p>{text}</p>
-          </Reveal>
-        ))}
-      </ol>
+        <p>Slide along the call to see who speaks and what happens.</p>
+      </Rise>
+      <Glass className="walk">
+        <header><Speaker who={PEOPLE[who]} /><span>{step + 1} of {WALK.length}</span></header>
+        <Arc steps={WALK.map((s) => s.title)} value={step} onChange={setStep} label="Part of the hearing" />
+        <div className="walk-words" aria-live="polite">
+          <AnimatePresence mode="wait">
+            <motion.div key={step} {...swap}><h3>{title}</h3><p>{text}</p></motion.div>
+          </AnimatePresence>
+        </div>
+      </Glass>
+      <p className="under">Speak or type your answers. Say “repeat” to hear something again, or “stop” to leave at any time.</p>
     </section>
   );
 }
@@ -223,26 +224,6 @@ const PROMISES = [
   ["It won’t save your words", 'WitnessReady clears your answers when the practice ends. An account only keeps dates, times and counts.'],
 ];
 
-function Promises() {
-  return (
-    <section className="promises">
-      <div className="wrap section">
-        <Reveal className="section-head">
-          <h2>What it won’t do</h2>
-        </Reveal>
-        <div className="promise-grid">
-          {PROMISES.map(([title, text], i) => (
-            <Reveal key={title} className="promise" delay={i * 0.07}>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 const FAQ = [
   ['Is this legal advice?', 'No. WitnessReady is a practice tool, and no lawyer has reviewed it yet. For advice about a real case, talk to a lawyer or a legal aid office.'],
   ['Is this the state, or a real hearing?', 'No. It is not connected to any state agency. The referee and the employer are simulated.'],
@@ -251,28 +232,33 @@ const FAQ = [
   ['Does it work for other states?', 'Not yet. The practice follows an Illinois unemployment appeal.'],
 ];
 
-function Questions() {
+function Limits() {
+  const ref = useSectionScene('desk');
   return (
-    <section className="wrap section faq">
-      <Reveal className="section-head"><h2>Before you start</h2></Reveal>
-      <Reveal className="faq-list">
+    <section className="wrap section" ref={ref}>
+      <Rise className="section-head"><h2>What it won’t do</h2></Rise>
+      <div className="tiles">
+        {PROMISES.map(([title, text], i) => <Glass key={title} className="tile" delay={i * 0.07}><h3>{title}</h3><p>{text}</p></Glass>)}
+      </div>
+      <Glass className="faq">
+        <h2 className="sr-only">Before you start</h2>
         {FAQ.map(([question, answer]) => (
           <details key={question} name="faq">
-            <summary>{question}<ChevronDown size={20} aria-hidden="true" /></summary>
+            <summary>{question}<ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></summary>
             <p>{answer}</p>
           </details>
         ))}
-      </Reveal>
+      </Glass>
     </section>
   );
 }
 
-const Closing = () => (
-  <section className="closing">
-    <Reveal>
-      <h2>Your first hearing shouldn’t be the real one</h2>
-      <Button to="/practice" look="glow" size="large" arrow>Start practicing</Button>
-      <p className="muted">Free, no account needed.</p>
-    </Reveal>
-  </section>
-);
+function Closing() {
+  const ref = useSectionScene('caller', true);
+  return (
+    <section className="wrap closing" ref={ref}>
+      <Rise as="h2">Your first hearing shouldn’t be the real one</Rise>
+      <Rise className="actions" delay={0.1}><Button to="/practice" size="large" arrow>Start practicing</Button><span>Free, no account needed.</span></Rise>
+    </section>
+  );
+}

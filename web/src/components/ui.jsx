@@ -6,29 +6,23 @@ import { Dots } from './Loader.jsx';
 
 export const Logo = ({ to = '/' }) => (
   <Link to={to} className="logo" aria-label="WitnessReady home">
-    <svg viewBox="4 6 24 20" aria-hidden="true">
-      <g fill="currentColor">
-        <circle cx="7" cy="10" r="1.9" />
-        <circle cx="9.3" cy="16" r="1.9" />
-        <circle cx="11.6" cy="22" r="1.9" />
-        <circle cx="20.4" cy="22" r="1.9" />
-        <circle cx="22.7" cy="16" r="1.9" />
-        <circle cx="25" cy="10" r="1.9" />
-      </g>
-      <circle className="logo-spark" cx="16" cy="13" r="2.5" />
+    <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="14" cy="14" r="12" strokeWidth="1" opacity=".55" />
+      <ellipse cx="14" cy="18" rx="12" ry="8" strokeWidth="1" opacity=".55" />
+      <ellipse cx="14" cy="21.5" rx="11.4" ry="4.5" strokeWidth="2.4" />
     </svg>
     <span>WitnessReady</span>
   </Link>
 );
 
-/** A pill button, or a link that looks like one when `to` is set. */
+/** A bubble button, or a link that looks like one when `to` is set. Looks: solid, soft, danger. */
 export function Button({ to, look = 'solid', size = '', busy = false, arrow = false, className = '', children, ...rest }) {
   const classes = `button ${look} ${size} ${busy ? 'is-busy' : ''} ${className}`;
   const inside = (
     <>
       <span className="button-label">
         {children}
-        {arrow && <ArrowRight className="button-arrow" size={18} aria-hidden="true" />}
+        {arrow && <ArrowRight className="button-arrow" size={18} strokeWidth={1.75} aria-hidden="true" />}
       </span>
       {busy && <Dots label="Working" />}
     </>
@@ -55,7 +49,7 @@ export function Field({ label, name, type = 'text', error, hint, ...rest }) {
         />
         {secret && (
           <button type="button" className="field-eye" onClick={() => setShown(!shown)} aria-label={shown ? 'Hide password' : 'Show password'}>
-            {shown ? <EyeOff size={18} /> : <Eye size={18} />}
+            {shown ? <EyeOff size={18} strokeWidth={1.5} /> : <Eye size={18} strokeWidth={1.5} />}
           </button>
         )}
       </div>
@@ -66,21 +60,43 @@ export function Field({ label, name, type = 'text', error, hint, ...rest }) {
 
 export const FormError = ({ children }) => (children ? <p className="form-error" role="alert">{children}</p> : null);
 
-/** Fades content up the first time it scrolls into view. */
-export const Reveal = ({ delay = 0, as = 'div', children, ...rest }) => {
+export const SPRING = { type: 'spring', stiffness: 210, damping: 17, mass: 0.9 };
+
+/**
+ * A pane of frosted glass that pops in like a bubble.
+ * The fade has to be on the pane itself: a fading parent would switch its frosting off.
+ */
+export const Glass = ({ as = 'div', delay = 0, className = '', children, ...rest }) => {
   const Tag = motion[as];
   return (
-    <Tag initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '0px 0px -80px' }} transition={{ duration: 0.8, delay, ease: [0.16, 1, 0.3, 1] }} {...rest}>
+    <Tag
+      className={`glass ${className}`}
+      initial={{ opacity: 0, y: 34, scale: 0.9 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={{ ...SPRING, delay }}
+      {...rest}
+    >
+      {children}
+    </Tag>
+  );
+};
+
+/** Text that rises out of the fog. */
+export const Rise = ({ as = 'div', delay = 0, children, ...rest }) => {
+  const Tag = motion[as];
+  return (
+    <Tag initial={{ opacity: 0, y: 22, filter: 'blur(10px)' }} whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }} viewport={{ once: true }} transition={{ duration: 0.9, delay, ease: [0.16, 1, 0.3, 1] }} {...rest}>
       {children}
     </Tag>
   );
 };
 
 export const LoadError = ({ error, retry }) => (
-  <div className="card empty" role="alert">
+  <div className="glass panel is-centered" role="alert">
     <h2>That didn’t load</h2>
     <p>{error.message}</p>
-    <Button look="glass" onClick={retry}><RotateCw size={16} aria-hidden="true" /> Try again</Button>
+    <Button look="soft" onClick={retry}><RotateCw size={16} strokeWidth={1.5} aria-hidden="true" /> Try again</Button>
   </div>
 );
 

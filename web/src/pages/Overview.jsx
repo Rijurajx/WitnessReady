@@ -1,67 +1,83 @@
 import { Link } from 'react-router';
+import { CapsuleChart } from '../components/CapsuleChart.jsx';
 import { Skeleton } from '../components/Loader.jsx';
-import { MinutesChart } from '../components/MinutesChart.jsx';
-import { Orb } from '../components/Orb.jsx';
 import { PracticeRow } from '../components/PracticeRow.jsx';
-import { Button, LoadError } from '../components/ui.jsx';
+import { Rings } from '../components/Rings.jsx';
+import { Button, Glass, LoadError, Rise } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 import { useLoad } from '../lib/api.js';
 import { clock } from '../lib/format.js';
+import { STAGES } from '../lib/people.js';
+import { useScene } from '../lib/scene.js';
 import { Facts } from './CaseFile.jsx';
 
 const heardEmployer = (session) => session.stages.some((s) => s.stage === 'employer_testimony');
+const RECENT = 6;
 
 export function Overview() {
   const { user } = useAccount();
   const { data, error, loading, reload } = useLoad('/sessions');
-  const sessions = data?.sessions ?? [];
-  const heard = sessions.filter(heardEmployer);
-  const stats = [
-    ['Hearings finished', sessions.filter((s) => s.completed).length],
-    ['Time practiced', clock(sessions.reduce((sum, s) => sum + s.durationMs, 0))],
-    ['Let the witness finish', heard.length ? `${heard.filter((s) => !s.interruptions).length}/${heard.length}` : '0'],
-  ];
+  useScene('caller');
   return (
     <div className="page">
       <title>Overview | WitnessReady</title>
-      <h1>Hello, {user.name}</h1>
-      <section className="launch">
-        <div>
-          <h2>{sessions.length ? 'Ready for another round?' : 'Your first hearing is waiting'}</h2>
-          <p>Jordan Ellis against Lakeside Grocery. The referee and Ms. Carter are standing by.</p>
-          <Button to="/practice" look="glow" size="large" arrow>Start a hearing</Button>
-        </div>
-        <Orb speaker="referee" mode="idle" />
-      </section>
+      <Rise as="h1">Hello, {user.name}</Rise>
       {error && <LoadError error={error} retry={reload} />}
-      {loading && (
-        <>
-          <div className="stats">{[1, 2, 3].map((i) => <Skeleton key={i} height={128} radius={24} />)}</div>
-          <Skeleton height={300} radius={24} />
-        </>
-      )}
-      {data && (
-        <>
-          <dl className="stats">
-            {stats.map(([label, value]) => <div className="stat" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-          </dl>
-          {sessions.length === 0 && (
-            <section className="card">
-              <header className="card-head"><h2>Learn Jordan’s story first</h2><Link to="/dashboard/case">Open the case file</Link></header>
-              <Facts />
-            </section>
-          )}
-          {sessions.length > 0 && (
-            <div className="two-up">
-              <section className="card"><MinutesChart sessions={sessions} /></section>
-              <section className="card">
-                <header className="card-head"><h2>Recent</h2><Link to="/dashboard/history">See all</Link></header>
-                <ul className="rows">{sessions.slice(0, 4).map((s) => <PracticeRow key={s.id} session={s} />)}</ul>
-              </section>
-            </div>
-          )}
-        </>
-      )}
+      {loading && <div className="widgets"><Skeleton height={380} radius={44} /><div><Skeleton height={182} radius={40} /><Skeleton height={182} radius={40} /></div></div>}
+      {data && <Widgets sessions={data.sessions} />}
     </div>
+  );
+}
+
+function Widgets({ sessions }) {
+  const finished = sessions.filter((s) => s.completed).length;
+  const heard = sessions.filter(heardEmployer);
+  const recent = sessions.slice(0, RECENT).reverse(); // oldest first
+  const longest = Math.max(1, ...recent.map((s) => s.durationMs));
+  const last = sessions[0];
+  const furthest = last ? Math.max(0, ...last.stages.map(({ stage }) => STAGES.findIndex((s) => s.id === stage))) : 0;
+  return (
+    <>
+      <div className="widgets">
+        <Glass as="section" className="launch">
+          <h2>{last ? 'Ready for another round?' : 'Your first hearing is waiting'}</h2>
+          <Rings count={10} active={Math.min(9, furthest)} />
+          <div className="launch-foot">
+            <p className="big-figure"><strong>{finished}</strong> {finished === 1 ? 'hearing' : 'hearings'} finished</p>
+            <Button to="/practice" size="large" arrow>Start a hearing</Button>
+          </div>
+        </Glass>
+        <div>
+          <Glass as="section" className="mini" delay={0.08}>
+            <h2>Time practiced</h2>
+            <div className="beads" aria-hidden="true">
+              {recent.length ? recent.map((s, i) => <i key={s.id} className={i === recent.length - 1 ? 'is-on' : ''} style={{ '--size': `${10 + 34 * Math.sqrt(s.durationMs / longest)}px`, animationDelay: `${i * 70}ms` }} />) : <i style={{ '--size': '10px' }} />}
+            </div>
+            <strong>{clock(sessions.reduce((sum, s) => sum + s.durationMs, 0))}</strong>
+          </Glass>
+          <Glass as="section" className="mini" delay={0.16}>
+            <h2>Let the witness finish</h2>
+            <div className="beads is-even" aria-hidden="true">
+              {heard.length ? heard.slice(0, RECENT).reverse().map((s, i) => <i key={s.id} className={s.interruptions ? 'is-open' : 'is-on'} style={{ '--size': '22px', animationDelay: `${i * 70}ms` }} />) : <i className="is-open" style={{ '--size': '22px' }} />}
+            </div>
+            <strong>{heard.length ? `${heard.filter((s) => !s.interruptions).length} of ${heard.length}` : 'Not yet'}</strong>
+          </Glass>
+        </div>
+      </div>
+      {last ? (
+        <div className="two-up">
+          <Glass as="section" className="panel" delay={0.1}><CapsuleChart sessions={sessions} /></Glass>
+          <Glass as="section" className="panel" delay={0.16}>
+            <header className="panel-head"><h2>Recent</h2><Link to="/dashboard/history">See all</Link></header>
+            <ul className="rows">{sessions.slice(0, 4).map((s) => <PracticeRow key={s.id} session={s} />)}</ul>
+          </Glass>
+        </div>
+      ) : (
+        <Glass as="section" className="panel" delay={0.1}>
+          <header className="panel-head"><h2>Learn Jordan’s story first</h2><Link to="/dashboard/case">Open the case file</Link></header>
+          <Facts />
+        </Glass>
+      )}
+    </>
   );
 }

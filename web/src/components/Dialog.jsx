@@ -14,7 +14,7 @@ export function Dialog({ title, open, onClose, children }) {
         <div className="dialog-body">
           <header>
             <h2>{title}</h2>
-            <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button>
+            <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={18} strokeWidth={1.5} /></button>
           </header>
           {children}
         </div>

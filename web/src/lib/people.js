@@ -1,9 +1,9 @@
-/** Everyone on the call. `rgb` colors the orb; `className` colors text and dots. */
+/** Everyone on the call. `scene` is what appears behind the glass; `className` tints their name. */
 export const PEOPLE = {
-  guide: { name: 'Practice guide', className: 'is-guide', rgb: [176, 196, 255] },
-  referee: { name: 'Referee', className: 'is-referee', rgb: [104, 118, 255] },
-  employer: { name: 'Ms. Carter', className: 'is-employer', rgb: [255, 145, 82] },
-  you: { name: 'You', className: 'is-you', rgb: [214, 246, 92] },
+  guide: { name: 'Practice guide', className: 'is-guide', scene: 'desk' },
+  referee: { name: 'Referee', className: 'is-referee', scene: 'referee' },
+  employer: { name: 'Ms. Carter', className: 'is-employer', scene: 'employer' },
+  you: { name: 'You', className: 'is-you', scene: 'caller' },
 };
 
 export const STAGES = [
@@ -13,7 +13,7 @@ export const STAGES = [
   { id: 'account', name: 'Your account', who: 'referee' },
   { id: 'follow_up', name: 'Follow-up', who: 'referee' },
   { id: 'warnings', name: 'Warnings', who: 'referee' },
-  { id: 'employer_testimony', name: "Employer’s side", who: 'employer' },
+  { id: 'employer_testimony', name: 'Employer’s side', who: 'employer' },
   { id: 'response', name: 'Your response', who: 'referee' },
   { id: 'question', name: 'Your question', who: 'employer' },
   { id: 'retry', name: 'Feedback', who: 'guide' },

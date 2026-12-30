@@ -18,7 +18,7 @@ export function ToastProvider({ children }) {
       <div className="toasts" role="status">
         <AnimatePresence mode="wait">
           {toast && (
-            <motion.p key={toast.id} className="toast" initial={{ opacity: 0, y: 20, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, transition: { duration: 0.2 } }}>
+            <motion.p key={toast.id} className="toast" initial={{ opacity: 0, y: 40, scale: 0.7 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }} exit={{ opacity: 0, y: 10, transition: { duration: 0.2 } }}>
               {toast.text}
             </motion.p>
           )}

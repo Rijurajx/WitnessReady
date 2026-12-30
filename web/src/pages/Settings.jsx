@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Dialog } from '../components/Dialog.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { Button, Field, FormError } from '../components/ui.jsx';
+import { Button, Field, FormError, Glass, Rise } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 import { api, useSubmit } from '../lib/api.js';
+import { useScene } from '../lib/scene.js';
 
 export function Settings() {
   const { user, setUser } = useAccount();
   const [asking, setAsking] = useState(false);
+  useScene('desk');
   const navigate = useNavigate();
   const toast = useToast();
   const rename = useSubmit(async (values) => {
@@ -29,33 +31,33 @@ export function Settings() {
   return (
     <div className="page is-narrow">
       <title>Settings | WitnessReady</title>
-      <h1>Settings</h1>
-      <form className="card stack" onSubmit={rename.submit} noValidate>
+      <Rise as="h1">Settings</Rise>
+      <Glass as="form" className="panel stack" onSubmit={rename.submit} noValidate>
         <h2>Profile</h2>
         <Field label="First name" name="name" defaultValue={user.name} autoComplete="given-name" error={rename.fields.name} />
         <Field label="Email" name="email-shown" value={user.email} readOnly />
         <FormError>{rename.error}</FormError>
         <Button type="submit" busy={rename.busy}>Save name</Button>
-      </form>
-      <form className="card stack" onSubmit={change.submit} noValidate>
+      </Glass>
+      <Glass as="form" className="panel stack" onSubmit={change.submit} noValidate>
         <h2>Password</h2>
         <input type="hidden" autoComplete="username" value={user.email} readOnly />
         <Field label="Current password" name="current" type="password" autoComplete="current-password" error={change.fields.current} />
         <Field label="New password" name="password" type="password" autoComplete="new-password" hint="At least 10 characters" error={change.fields.password} />
         <FormError>{change.error}</FormError>
         <Button type="submit" busy={change.busy}>Change password</Button>
-      </form>
-      <section className="card stack">
+      </Glass>
+      <Glass as="section" className="panel stack">
         <h2>Delete account</h2>
-        <p className="muted">Removes your account and all practice history right away.</p>
+        <p>Removes your account and all practice history right away.</p>
         <Button look="danger" onClick={() => setAsking(true)}>Delete account</Button>
-      </section>
+      </Glass>
       <Dialog title="Delete your account?" open={asking} onClose={() => setAsking(false)}>
         <form className="stack" onSubmit={remove.submit} noValidate>
           <p>Your account and practice history will be gone for good. Enter your password to confirm.</p>
           <Field label="Password" name="password" type="password" autoComplete="current-password" error={remove.fields.password} />
           <FormError>{remove.error}</FormError>
-          <div className="actions"><Button type="submit" look="danger" busy={remove.busy}>Delete everything</Button><Button look="glass" onClick={() => setAsking(false)}>Cancel</Button></div>
+          <div className="actions"><Button type="submit" look="danger" busy={remove.busy}>Delete everything</Button><Button look="soft" onClick={() => setAsking(false)}>Cancel</Button></div>
         </form>
       </Dialog>
     </div>

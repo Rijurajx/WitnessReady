@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react';
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { Backdrop } from './components/Backdrop.jsx';
 import { CrashScreen } from './components/CrashScreen.jsx';
 import { PageLoader } from './components/Loader.jsx';
 import { ToastProvider } from './components/Toast.jsx';
@@ -25,38 +26,41 @@ const NotFound = page(() => import('./pages/NotFound.jsx'), 'NotFound');
 
 export function App() {
   return (
-    <CrashScreen>
-      <MotionConfig reducedMotion="user" transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
-        <BrowserRouter>
-          <ToastProvider>
-            <AccountProvider>
-              <ScrollToTop />
-              <Suspense fallback={<PageLoader />}>
-                <Routes>
-                  <Route path="/" element={<Landing />} />
-                  <Route path="/safety" element={<Safety />} />
-                  <Route path="/practice" element={<Practice />} />
-                  <Route path="/sign-in" element={<SignIn />} />
-                  <Route path="/sign-up" element={<SignUp />} />
-                  <Route path="/reset" element={<Reset />} />
-                  <Route element={<MembersOnly />}>
-                    <Route path="/dashboard" element={<Shell />}>
-                      <Route index element={<Overview />} />
-                      <Route path="history" element={<History />} />
-                      <Route path="history/:id" element={<HistoryDetail />} />
-                      <Route path="case" element={<CaseFile />} />
-                      <Route path="phone" element={<PhoneLine />} />
-                      <Route path="settings" element={<Settings />} />
+    <>
+      <Backdrop />
+      <CrashScreen>
+        <MotionConfig reducedMotion="user" transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
+          <BrowserRouter>
+            <ToastProvider>
+              <AccountProvider>
+                <ScrollToTop />
+                <Suspense fallback={<PageLoader />}>
+                  <Routes>
+                    <Route path="/" element={<Landing />} />
+                    <Route path="/safety" element={<Safety />} />
+                    <Route path="/practice" element={<Practice />} />
+                    <Route path="/sign-in" element={<SignIn />} />
+                    <Route path="/sign-up" element={<SignUp />} />
+                    <Route path="/reset" element={<Reset />} />
+                    <Route element={<MembersOnly />}>
+                      <Route path="/dashboard" element={<Shell />}>
+                        <Route index element={<Overview />} />
+                        <Route path="history" element={<History />} />
+                        <Route path="history/:id" element={<HistoryDetail />} />
+                        <Route path="case" element={<CaseFile />} />
+                        <Route path="phone" element={<PhoneLine />} />
+                        <Route path="settings" element={<Settings />} />
+                      </Route>
                     </Route>
-                  </Route>
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </Suspense>
-            </AccountProvider>
-          </ToastProvider>
-        </BrowserRouter>
-      </MotionConfig>
-    </CrashScreen>
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </AccountProvider>
+            </ToastProvider>
+          </BrowserRouter>
+        </MotionConfig>
+      </CrashScreen>
+    </>
   );
 }
 

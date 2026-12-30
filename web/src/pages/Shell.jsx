@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { PageLoader } from '../components/Loader.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { Button, Logo } from '../components/ui.jsx';
+import { Logo } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 
 const LINKS = [
@@ -24,37 +24,30 @@ export function Shell() {
   return (
     <div className="shell">
       <a className="skip-link" href="#main">Skip to content</a>
-      <aside className="sidebar">
+      <header className="shell-top wrap">
         <Logo />
-        <nav aria-label="Dashboard">
-          {LINKS.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end}>
-              {({ isActive }) => (
-                <>
-                  {isActive && <motion.span layoutId="nav-glow" className="nav-glow" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
-                  <Icon size={20} aria-hidden="true" />
-                  <span>{label}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-foot">
-          <Button to="/practice" look="glow" size="wide">Practice now</Button>
-          <div className="who">
-            <span className="avatar" aria-hidden="true">{user.name[0].toUpperCase()}</span>
-            <span className="who-name"><strong>{user.name}</strong><small>{user.email}</small></span>
-            <button type="button" className="icon-button" onClick={leave} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
-          </div>
+        <div className="glass">
+          <span className="who">{user.name}</span>
+          <button type="button" className="icon-button" onClick={leave} aria-label="Sign out" title="Sign out"><LogOut size={18} strokeWidth={1.5} /></button>
         </div>
-      </aside>
-      <main id="main" className="stage">
-        <Suspense fallback={<PageLoader />}>
-          <motion.div key={pathname} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-            <Outlet />
-          </motion.div>
-        </Suspense>
+      </header>
+      {/* The page doesn’t fade as a whole: its glass panels pop in one by one instead. */}
+      <main id="main" className="wrap" key={pathname}>
+        <Suspense fallback={<PageLoader />}><Outlet /></Suspense>
       </main>
+      <nav className="tabs glass" aria-label="Dashboard">
+        {LINKS.map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end}>
+            {({ isActive }) => (
+              <>
+                {isActive && <motion.span layoutId="tab-bubble" className="tab-bubble" transition={{ type: 'spring', stiffness: 320, damping: 21 }} />}
+                <Icon size={19} strokeWidth={1.5} aria-hidden="true" />
+                <span>{label}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }

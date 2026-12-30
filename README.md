@@ -76,6 +76,7 @@ Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, a
 | `src/api.js`, `src/store.js`, `src/passwords.js`, `src/limits.js` | Accounts, history and rate limits |
 | `src/server.js`, `src/site.js`, `src/start.js` | The server, the built website, and startup |
 | `web/src` | The website: `pages`, `components`, `lib`, `styles` |
+| `design/scenes` | The code that draws the background scenes |
 
 ## License
 

@@ -1,5 +1,6 @@
 import { SiteFrame } from '../components/SiteFrame.jsx';
-import { Button, Reveal } from '../components/ui.jsx';
+import { Button, Glass, Rise } from '../components/ui.jsx';
+import { useScene } from '../lib/scene.js';
 
 const DATA = [
   ['What you say or type', 'In server memory until the practice ends', 'Never saved by WitnessReady'],
@@ -17,25 +18,26 @@ const RULES = [
 ];
 
 export function Safety() {
+  useScene('desk');
   return (
     <SiteFrame>
       <title>Safety and privacy | WitnessReady</title>
       <div className="wrap article">
-        <Reveal className="article-head">
+        <Rise className="section-head">
           <h1>Practice should never make things worse</h1>
           <p>People arrive here worried about money. These are the limits we built in, and exactly what happens to your words.</p>
-        </Reveal>
+        </Rise>
         <section>
-          <Reveal as="h2">Rules the code enforces</Reveal>
-          <div className="rule-grid">
+          <Rise as="h2">Rules the code enforces</Rise>
+          <div className="tiles">
             {RULES.map(([title, text], i) => (
-              <Reveal key={title} className="card" delay={(i % 2) * 0.08}><h3>{title}</h3><p>{text}</p></Reveal>
+              <Glass key={title} className="tile" delay={(i % 2) * 0.08}><h3>{title}</h3><p>{text}</p></Glass>
             ))}
           </div>
         </section>
         <section>
-          <Reveal as="h2">What happens to your information</Reveal>
-          <Reveal className="table-card">
+          <Rise as="h2">What happens to your information</Rise>
+          <Glass className="table-card">
             <table>
               <thead><tr><th scope="col">Information</th><th scope="col">Where it goes</th><th scope="col">How long</th></tr></thead>
               <tbody>
@@ -44,14 +46,14 @@ export function Safety() {
                 ))}
               </tbody>
             </table>
-          </Reveal>
+          </Glass>
         </section>
-        <section className="notice">
-          <Reveal>
+        <section>
+          <Glass className="panel notice">
             <h2>What this is not</h2>
             <p>WitnessReady is not a law firm, a lawyer or a state agency. No lawyer has reviewed the practice yet, and real hearings can go differently. Never share your real case, Social Security number or claimant ID here. For advice about a real appeal, contact a lawyer or legal aid office.</p>
             <Button to="/practice" arrow>Practice with the made-up case</Button>
-          </Reveal>
+          </Glass>
         </section>
       </div>
     </SiteFrame>

@@ -3,13 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.jsx';
 import { Dots } from '../components/Loader.jsx';
-import { Orb } from '../components/Orb.jsx';
+import { Rings } from '../components/Rings.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { Button, Logo, Speaker } from '../components/ui.jsx';
+import { Button, Glass, Logo, Speaker } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 import { clock } from '../lib/format.js';
 import { PEOPLE, STAGES } from '../lib/people.js';
 import { usePractice } from '../lib/practice.js';
+import { useScene } from '../lib/scene.js';
 import { canListen } from '../lib/speech.js';
 import { Facts } from './CaseFile.jsx';
 
@@ -20,19 +21,17 @@ export function Practice() {
   return (
     <div className="room">
       <title>Practice room | WitnessReady</title>
-      <AnimatePresence mode="wait">
-        <motion.div key={view} className="room-view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.25 } }}>
-          {view === 'lobby' && <Lobby practice={practice} />}
-          {view === 'live' && <Live practice={practice} />}
-          {view === 'ended' && <Ended practice={practice} />}
-          {view === 'failed' && <Failed practice={practice} />}
-        </motion.div>
-      </AnimatePresence>
+      {/* Views switch without a fade: fading a parent would turn off the frosted glass inside it. */}
+      {view === 'lobby' && <Lobby practice={practice} />}
+      {view === 'live' && <Live practice={practice} />}
+      {view === 'ended' && <Ended practice={practice} />}
+      {view === 'failed' && <Failed practice={practice} />}
     </div>
   );
 }
 
 function Lobby({ practice }) {
+  useScene('caller', true);
   const { user } = useAccount();
   const begin = (mic) => {
     practice.setMic(mic);
@@ -40,21 +39,21 @@ function Lobby({ practice }) {
   };
   return (
     <>
-      <header className="room-bar"><Logo to={user ? '/dashboard' : '/'} /></header>
-      <main className="lobby">
-        <div className="lobby-words">
+      <header className="room-bar wrap"><Logo to={user ? '/dashboard' : '/'} /></header>
+      <main className="lobby wrap">
+        <Glass className="panel lobby-words">
           <h1>You are Jordan Ellis</h1>
           <p>You stocked shelves at Lakeside Grocery until November 14. Learn these facts, then tell the referee what happened.</p>
           <div className="actions">
-            {canListen && <Button look="glow" size="large" onClick={() => begin(true)}><Mic size={18} aria-hidden="true" /> Speak my answers</Button>}
-            <Button look={canListen ? 'glass' : 'glow'} size="large" onClick={() => begin(false)}>Type my answers</Button>
+            {canListen && <Button size="large" onClick={() => begin(true)}><Mic size={18} aria-hidden="true" /> Speak my answers</Button>}
+            <Button look={canListen ? 'soft' : 'solid'} size="large" onClick={() => begin(false)}>Type my answers</Button>
           </div>
           <p className="fine">
             Stick to Jordan’s story and leave out your real details. Your answers go to Google Gemini, which may use them to improve its products.
             {canListen && ' Your browser may send microphone audio to its maker.'} This is practice, not legal advice.
           </p>
-        </div>
-        <section className="card lobby-facts"><h2>What you know</h2><Facts /></section>
+        </Glass>
+        <Glass as="section" className="panel lobby-facts" delay={0.12}><h2>What you know</h2><Facts /></Glass>
       </main>
     </>
   );
@@ -87,7 +86,11 @@ function Live({ practice }) {
   const herTurn = testifying || (stage === 'response' && phase === 'speaking' && current?.speaker === 'employer');
   const yours = phase === 'yours';
   const canSend = yours || (testifying && (phase === 'speaking' || phase === 'pause'));
-  const speaker = yours || hearing ? 'you' : current?.speaker ?? 'guide';
+  // Between lines, stay with whoever spoke last.
+  const last = useRef('guide');
+  const speaker = yours || hearing ? 'you' : current?.speaker ?? last.current;
+  useEffect(() => void (last.current = speaker), [speaker]);
+  useScene(PEOPLE[speaker].scene, phase === 'speaking' || yours);
   const mode = phase === 'speaking' ? 'speaking' : yours ? 'listening' : 'thinking';
   const step = Math.max(0, STAGES.findIndex((s) => s.id === (herTurn ? 'employer_testimony' : stage)));
 
@@ -115,42 +118,43 @@ function Live({ practice }) {
   return (
     <>
       <header className="room-bar">
-        <span className="room-time" aria-label="Time on the call">{time}</span>
-        <div className="progress" role="img" aria-label={`Part ${step + 1}: ${STAGES[step].name}`}>
-          {STAGES.slice(0, 10).map((s, i) => <i key={s.id} className={i < step ? 'is-past' : i === step ? 'is-now' : ''} />)}
+        <div className="glass room-now">
+          <span className="room-time" aria-label="Time on the call">{time}</span>
           <span>{STAGES[step].name}</span>
         </div>
-        <div className="room-tools">
-          <button type="button" className="icon-button" onClick={() => setPanel('facts')} aria-label="Your facts" title="Your facts"><FolderOpen size={18} /></button>
-          <button type="button" className="icon-button" onClick={() => setPanel('transcript')} aria-label="Transcript" title="Transcript"><MessagesSquare size={18} /></button>
-          <button type="button" className="icon-button" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Voices" title={sound ? 'Turn voices off' : 'Turn voices on'}>{sound ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
-          <button type="button" className="icon-button is-leave" onClick={leave} aria-label="End practice" title="End practice"><LogOut size={18} /></button>
+        <div className="glass room-tools">
+          <button type="button" className="icon-button" onClick={() => setPanel('facts')} aria-label="Your facts" title="Your facts"><FolderOpen size={19} strokeWidth={1.5} /></button>
+          <button type="button" className="icon-button" onClick={() => setPanel('transcript')} aria-label="Transcript" title="Transcript"><MessagesSquare size={19} strokeWidth={1.5} /></button>
+          <button type="button" className="icon-button" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Voices" title={sound ? 'Turn voices off' : 'Turn voices on'}>{sound ? <Volume2 size={19} strokeWidth={1.5} /> : <VolumeX size={19} strokeWidth={1.5} />}</button>
+          <button type="button" className="icon-button is-leave" onClick={leave} aria-label="End practice" title="End practice"><LogOut size={19} strokeWidth={1.5} /></button>
         </div>
       </header>
 
-      <main className={`call ${PEOPLE[speaker].className}`}>
-        <div className="call-orb"><Orb speaker={speaker} mode={mode} /></div>
-        <div className="call-words" aria-live="polite">
-          <AnimatePresence mode="wait">
-            {current ? (
-              <motion.div key={current.id} exit={{ opacity: 0, y: -10, transition: { duration: 0.2 } }}>
-                <Speaker who={PEOPLE[current.speaker]} />
-                <p className={`line ${current.text.length > 190 ? 'is-long' : ''}`}><Words text={current.text} /></p>
-              </motion.div>
-            ) : (
-              <motion.div key="wait" className="call-wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Dots label="Waiting for a reply" /></motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+      <main className="call wrap">
+        <Glass className="call-card">
+          <Rings count={10} active={Math.min(9, step)} mode={mode} label={`Part ${step + 1} of the hearing: ${STAGES[step].name}`} />
+          <div className="call-words" aria-live="polite">
+            <AnimatePresence mode="wait">
+              {current ? (
+                <motion.div key={current.id} exit={{ opacity: 0, y: -10, transition: { duration: 0.2 } }}>
+                  <Speaker who={PEOPLE[current.speaker]} />
+                  <p className={`line ${current.text.length > 190 ? 'is-long' : ''}`}><Words text={current.text} /></p>
+                </motion.div>
+              ) : (
+                <motion.div key="wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Dots label="Waiting for a reply" /></motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </Glass>
       </main>
 
-      <footer className={`dock ${yours ? 'is-yours' : ''}`}>
+      <footer className={`dock wrap ${yours ? 'is-yours' : ''}`}>
         <div className="dock-top">
           <span className="dock-status">{status}</span>
           {phase === 'speaking' && <button type="button" className="text-button" onClick={skip}><SkipForward size={15} aria-hidden="true" /> Skip</button>}
           {yours && QUICK[stage]?.map((word) => <button key={word} type="button" className="chip" onClick={() => send(word)}>{word}</button>)}
         </div>
-        <form className={nudge ? 'is-nudged' : ''} onSubmit={submit}>
+        <form className={`glass ${nudge ? 'is-nudged' : ''}`} onSubmit={submit}>
           {canListen && (
             <button type="button" className={`mic ${hearing ? 'is-hearing' : ''}`} onClick={() => setMic(!mic)} aria-pressed={mic} aria-label="Microphone" title={mic ? 'Turn the microphone off' : 'Turn the microphone on'}>
               <span>{mic ? <Mic size={20} /> : <MicOff size={20} />}</span>
@@ -173,7 +177,7 @@ function Live({ practice }) {
 
       <Dialog title="Your facts" open={panel === 'facts'} onClose={() => setPanel('')}><Facts /></Dialog>
       <Dialog title="Transcript" open={panel === 'transcript'} onClose={() => setPanel('')}>
-        <p className="muted">Only on this screen. It disappears when the practice ends.</p>
+        <p>Only on this screen. It disappears when the practice ends.</p>
         <ul className="transcript">{lines.map((line) => <li key={line.id}><Speaker who={PEOPLE[line.speaker]} /><p>{line.text}</p></li>)}</ul>
       </Dialog>
     </>
@@ -195,31 +199,38 @@ function useClock() {
 function Ended({ practice }) {
   const { user } = useAccount();
   const { summary } = practice;
-  const spoke = summary.interruptions;
+  useScene('caller', true);
   return (
-    <main className="after">
-      <div className="after-orb"><Orb speaker="guide" mode="idle" /></div>
-      <h1>{summary.completed ? 'You finished the hearing' : 'Practice ended'}</h1>
-      <p>Your answers are cleared from this app.</p>
-      <dl className="stats">
-        <div className="stat"><dt>Length</dt><dd>{clock(summary.durationMs)}</dd></div>
-        <div className="stat"><dt>Spoke over the witness</dt><dd>{spoke}</dd></div>
-        <div className="stat"><dt>Second try</dt><dd>{summary.retried ? 'Yes' : 'No'}</dd></div>
-      </dl>
-      <div className="actions">
-        <Button look="glow" size="large" onClick={practice.start}>Practice again</Button>
-        {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="glass" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : <Button to="/sign-up" look="glass" size="large">Create an account</Button>}
-      </div>
-      {!user && <p className="fine">You practiced as a guest, so this one isn’t saved. With an account, your next practices are.</p>}
+    <main className="center-stage">
+      <Glass className="panel after">
+        <h1>{summary.completed ? 'You finished the hearing' : 'Practice ended'}</h1>
+        <p>Your answers are cleared from this app.</p>
+        <Rings count={10} active={summary.completed ? 9 : 0} />
+        <dl className="figures">
+          <div><dt>Length</dt><dd>{clock(summary.durationMs)}</dd></div>
+          <div><dt>Spoke over the witness</dt><dd>{summary.interruptions}</dd></div>
+          <div><dt>Second try</dt><dd>{summary.retried ? 'Yes' : 'No'}</dd></div>
+        </dl>
+        <div className="actions">
+          <Button size="large" onClick={practice.start}>Practice again</Button>
+          {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="soft" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : <Button to="/sign-up" look="soft" size="large">Create an account</Button>}
+        </div>
+        {!user && <p className="fine">You practiced as a guest, so this one isn’t saved. With an account, your next practices are.</p>}
+      </Glass>
     </main>
   );
 }
 
-const Failed = ({ practice }) => (
-  <main className="after" role="alert">
-    <div className="after-orb"><Orb speaker="employer" mode="idle" /></div>
-    <h1>The line went quiet</h1>
-    <p>{practice.problem}</p>
-    <div className="actions"><Button size="large" onClick={practice.start}>Try again</Button><Button to="/" look="glass" size="large">Go home</Button></div>
-  </main>
-);
+function Failed({ practice }) {
+  useScene('referee');
+  return (
+    <main className="center-stage" role="alert">
+      <Glass className="panel is-centered">
+        <Rings count={5} active={0} />
+        <h1>The line went quiet</h1>
+        <p>{practice.problem}</p>
+        <div className="actions"><Button size="large" onClick={practice.start}>Try again</Button><Button to="/" look="soft" size="large">Go home</Button></div>
+      </Glass>
+    </main>
+  );
+}

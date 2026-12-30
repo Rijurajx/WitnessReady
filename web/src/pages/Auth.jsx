@@ -1,37 +1,34 @@
 import { Check, Copy } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { PageLoader } from '../components/Loader.jsx';
-import { Orb } from '../components/Orb.jsx';
-import { Button, Field, FormError, Logo, Speaker } from '../components/ui.jsx';
+import { Button, Field, FormError, Glass, Logo, Rise, Speaker } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 import { api, useSubmit } from '../lib/api.js';
 import { PEOPLE } from '../lib/people.js';
+import { useScene } from '../lib/scene.js';
 
 const LINES = {
   signIn: { who: 'referee', text: 'Thank you for coming back. Shall we begin?' },
-  signUp: { who: 'guide', text: 'Take your time. You can say repeat or stop whenever you like.' },
-  reset: { who: 'guide', text: "Let’s get you back in." },
+  signUp: { who: 'you', text: 'I’d like to practice first.' },
+  reset: { who: 'guide', text: 'Let’s get you back in.' },
 };
 
 function AuthFrame({ title, intro, scene, children }) {
   const { who, text } = LINES[scene];
+  useScene(PEOPLE[who].scene, true);
   return (
-    <div className="auth">
+    <div className="auth wrap">
       <title>{`${title} | WitnessReady`}</title>
-      <main className="auth-side">
-        <Logo />
-        <motion.div className="auth-form" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+      <header><Logo /></header>
+      <main>
+        <Glass className="panel auth-card">
           <h1>{title}</h1>
-          {intro && <p className="muted">{intro}</p>}
+          {intro && <p>{intro}</p>}
           {children}
-        </motion.div>
+        </Glass>
       </main>
-      <aside className={`auth-scene ${PEOPLE[who].className}`} aria-hidden="true">
-        <Orb speaker={who} mode="speaking" />
-        <div className="auth-line"><Speaker who={PEOPLE[who]} /><p>{text}</p></div>
-      </aside>
+      <Rise className="auth-line" delay={0.4} aria-hidden="true"><Speaker who={PEOPLE[who]} /><p>{text}</p></Rise>
     </div>
   );
 }
@@ -122,7 +119,7 @@ function RecoveryCode({ code, destination, scene }) {
     <AuthFrame title="Save your recovery code" intro="We don’t send email, so this code is the only way back in if you forget your password. We can’t show it again." scene={scene}>
       <div className="recovery">
         <code>{code}</code>
-        <Button look="glass" onClick={copy}>{copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copied ? 'Copied' : 'Copy code'}</Button>
+        <Button look="soft" onClick={copy}>{copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copied ? 'Copied' : 'Copy code'}</Button>
       </div>
       <Button size="large wide" onClick={() => navigate(destination, { replace: true })}>I saved it</Button>
     </AuthFrame>
