@@ -1,0 +1,225 @@
+import { ArrowUp, FolderOpen, LogOut, MessagesSquare, Mic, MicOff, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { Dialog } from '../components/Dialog.jsx';
+import { Dots } from '../components/Loader.jsx';
+import { Orb } from '../components/Orb.jsx';
+import { useToast } from '../components/Toast.jsx';
+import { Button, Logo, Speaker } from '../components/ui.jsx';
+import { useAccount } from '../lib/account.jsx';
+import { clock } from '../lib/format.js';
+import { PEOPLE, STAGES } from '../lib/people.js';
+import { usePractice } from '../lib/practice.js';
+import { canListen } from '../lib/speech.js';
+import { Facts } from './CaseFile.jsx';
+
+export function Practice() {
+  const practice = usePractice();
+  const { phase } = practice;
+  const view = phase === 'lobby' || phase === 'ended' || phase === 'failed' ? phase : 'live';
+  return (
+    <div className="room">
+      <title>Practice room | WitnessReady</title>
+      <AnimatePresence mode="wait">
+        <motion.div key={view} className="room-view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.25 } }}>
+          {view === 'lobby' && <Lobby practice={practice} />}
+          {view === 'live' && <Live practice={practice} />}
+          {view === 'ended' && <Ended practice={practice} />}
+          {view === 'failed' && <Failed practice={practice} />}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Lobby({ practice }) {
+  const { user } = useAccount();
+  const begin = (mic) => {
+    practice.setMic(mic);
+    practice.start();
+  };
+  return (
+    <>
+      <header className="room-bar"><Logo to={user ? '/dashboard' : '/'} /></header>
+      <main className="lobby">
+        <div className="lobby-words">
+          <h1>You are Jordan Ellis</h1>
+          <p>You stocked shelves at Lakeside Grocery until November 14. Learn these facts, then tell the referee what happened.</p>
+          <div className="actions">
+            {canListen && <Button look="glow" size="large" onClick={() => begin(true)}><Mic size={18} aria-hidden="true" /> Speak my answers</Button>}
+            <Button look={canListen ? 'glass' : 'glow'} size="large" onClick={() => begin(false)}>Type my answers</Button>
+          </div>
+          <p className="fine">
+            Stick to Jordan’s story and leave out your real details. Your answers go to Google Gemini, which may use them to improve its products.
+            {canListen && ' Your browser may send microphone audio to its maker.'} This is practice, not legal advice.
+          </p>
+        </div>
+        <section className="card lobby-facts"><h2>What you know</h2><Facts /></section>
+      </main>
+    </>
+  );
+}
+
+const PROMPTS = {
+  consent: 'Say yes to begin',
+  briefing: 'Say ready when you are',
+  oath: 'Answer the referee',
+  account: 'Tell the referee what happened',
+  follow_up: 'Answer the referee',
+  warnings: 'Answer the referee',
+  response: 'Respond to Ms. Carter',
+  question: 'Ask one question, or say no',
+  retry: 'Yes to try again, or no to finish',
+  retry_answer: 'Respond again',
+};
+// One tap for the simple moments. Nothing here suggests testimony.
+const QUICK = { consent: ['Yes'], briefing: ['Ready', 'Repeat'], oath: ['Yes, I do'], question: ['No question'], retry: ['Yes', 'No'] };
+
+function Live({ practice }) {
+  const { phase, stage, current, lines, draft, setDraft, send, sound, setSound, mic, setMic, hearing, micProblem, skip, leave } = practice;
+  const [panel, setPanel] = useState('');
+  const [nudge, setNudge] = useState(false);
+  const input = useRef(null);
+  const toast = useToast();
+  const time = useClock();
+  const testifying = stage === 'employer_testimony';
+  // Her second statement arrives together with the referee's next question, so the stage has already moved on.
+  const herTurn = testifying || (stage === 'response' && phase === 'speaking' && current?.speaker === 'employer');
+  const yours = phase === 'yours';
+  const canSend = yours || (testifying && (phase === 'speaking' || phase === 'pause'));
+  const speaker = yours || hearing ? 'you' : current?.speaker ?? 'guide';
+  const mode = phase === 'speaking' ? 'speaking' : yours ? 'listening' : 'thinking';
+  const step = Math.max(0, STAGES.findIndex((s) => s.id === (herTurn ? 'employer_testimony' : stage)));
+
+  useEffect(() => {
+    if (yours && !mic) input.current?.focus({ preventScroll: true });
+  }, [yours, mic, stage]);
+  useEffect(() => {
+    if (micProblem) toast(micProblem);
+  }, [micProblem, toast]);
+
+  const submit = (event) => {
+    event.preventDefault();
+    if (canSend) return send(draft);
+    setNudge(true);
+    setTimeout(() => setNudge(false), 2_500);
+  };
+
+  let status = PROMPTS[stage];
+  if (phase === 'connecting') status = 'Connecting';
+  else if (nudge) status = 'Hold that thought until your turn';
+  else if (herTurn && phase !== 'waiting') status = 'Ms. Carter is testifying. Your turn comes next.';
+  else if (phase === 'speaking') status = 'Listen';
+  else if (phase === 'waiting') status = 'One moment';
+
+  return (
+    <>
+      <header className="room-bar">
+        <span className="room-time" aria-label="Time on the call">{time}</span>
+        <div className="progress" role="img" aria-label={`Part ${step + 1}: ${STAGES[step].name}`}>
+          {STAGES.slice(0, 10).map((s, i) => <i key={s.id} className={i < step ? 'is-past' : i === step ? 'is-now' : ''} />)}
+          <span>{STAGES[step].name}</span>
+        </div>
+        <div className="room-tools">
+          <button type="button" className="icon-button" onClick={() => setPanel('facts')} aria-label="Your facts" title="Your facts"><FolderOpen size={18} /></button>
+          <button type="button" className="icon-button" onClick={() => setPanel('transcript')} aria-label="Transcript" title="Transcript"><MessagesSquare size={18} /></button>
+          <button type="button" className="icon-button" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Voices" title={sound ? 'Turn voices off' : 'Turn voices on'}>{sound ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+          <button type="button" className="icon-button is-leave" onClick={leave} aria-label="End practice" title="End practice"><LogOut size={18} /></button>
+        </div>
+      </header>
+
+      <main className={`call ${PEOPLE[speaker].className}`}>
+        <div className="call-orb"><Orb speaker={speaker} mode={mode} /></div>
+        <div className="call-words" aria-live="polite">
+          <AnimatePresence mode="wait">
+            {current ? (
+              <motion.div key={current.id} exit={{ opacity: 0, y: -10, transition: { duration: 0.2 } }}>
+                <Speaker who={PEOPLE[current.speaker]} />
+                <p className={`line ${current.text.length > 190 ? 'is-long' : ''}`}><Words text={current.text} /></p>
+              </motion.div>
+            ) : (
+              <motion.div key="wait" className="call-wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Dots label="Waiting for a reply" /></motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </main>
+
+      <footer className={`dock ${yours ? 'is-yours' : ''}`}>
+        <div className="dock-top">
+          <span className="dock-status">{status}</span>
+          {phase === 'speaking' && <button type="button" className="text-button" onClick={skip}><SkipForward size={15} aria-hidden="true" /> Skip</button>}
+          {yours && QUICK[stage]?.map((word) => <button key={word} type="button" className="chip" onClick={() => send(word)}>{word}</button>)}
+        </div>
+        <form className={nudge ? 'is-nudged' : ''} onSubmit={submit}>
+          {canListen && (
+            <button type="button" className={`mic ${hearing ? 'is-hearing' : ''}`} onClick={() => setMic(!mic)} aria-pressed={mic} aria-label="Microphone" title={mic ? 'Turn the microphone off' : 'Turn the microphone on'}>
+              <span>{mic ? <Mic size={20} /> : <MicOff size={20} />}</span>
+            </button>
+          )}
+          <textarea
+            id="answer"
+            ref={input}
+            rows={1}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && submit(event)}
+            placeholder={hearing ? 'Listening' : yours ? 'Type what you would say' : 'Note your point'}
+            aria-label="Your answer"
+            maxLength={2000}
+          />
+          <button className={`icon-button is-solid ${testifying && canSend ? 'is-warning' : ''}`} aria-label={testifying ? 'Speak over the witness' : 'Send'} title={testifying ? 'Speak over the witness' : 'Send'} disabled={!draft.trim()}><ArrowUp size={20} /></button>
+        </form>
+      </footer>
+
+      <Dialog title="Your facts" open={panel === 'facts'} onClose={() => setPanel('')}><Facts /></Dialog>
+      <Dialog title="Transcript" open={panel === 'transcript'} onClose={() => setPanel('')}>
+        <p className="muted">Only on this screen. It disappears when the practice ends.</p>
+        <ul className="transcript">{lines.map((line) => <li key={line.id}><Speaker who={PEOPLE[line.speaker]} /><p>{line.text}</p></li>)}</ul>
+      </Dialog>
+    </>
+  );
+}
+
+const Words = ({ text }) => text.split(' ').map((word, i) => <span key={i} style={{ animationDelay: `${Math.min(i * 45, 2_400)}ms` }}>{word} </span>);
+
+function useClock() {
+  const [start] = useState(Date.now);
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  return clock(now - start);
+}
+
+function Ended({ practice }) {
+  const { user } = useAccount();
+  const { summary } = practice;
+  const spoke = summary.interruptions;
+  return (
+    <main className="after">
+      <div className="after-orb"><Orb speaker="guide" mode="idle" /></div>
+      <h1>{summary.completed ? 'You finished the hearing' : 'Practice ended'}</h1>
+      <p>Your answers are cleared from this app.</p>
+      <dl className="stats">
+        <div className="stat"><dt>Length</dt><dd>{clock(summary.durationMs)}</dd></div>
+        <div className="stat"><dt>Spoke over the witness</dt><dd>{spoke}</dd></div>
+        <div className="stat"><dt>Second try</dt><dd>{summary.retried ? 'Yes' : 'No'}</dd></div>
+      </dl>
+      <div className="actions">
+        <Button look="glow" size="large" onClick={practice.start}>Practice again</Button>
+        {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="glass" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : <Button to="/sign-up" look="glass" size="large">Create an account</Button>}
+      </div>
+      {!user && <p className="fine">You practiced as a guest, so this one isn’t saved. With an account, your next practices are.</p>}
+    </main>
+  );
+}
+
+const Failed = ({ practice }) => (
+  <main className="after" role="alert">
+    <div className="after-orb"><Orb speaker="employer" mode="idle" /></div>
+    <h1>The line went quiet</h1>
+    <p>{practice.problem}</p>
+    <div className="actions"><Button size="large" onClick={practice.start}>Try again</Button><Button to="/" look="glass" size="large">Go home</Button></div>
+  </main>
+);

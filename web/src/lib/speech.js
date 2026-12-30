@@ -1,0 +1,102 @@
+// Browser voices and speech recognition. Both are optional: the practice works by reading and typing.
+
+const synth = window.speechSynthesis;
+const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+
+export const canSpeak = Boolean(synth);
+export const canListen = Boolean(Recognition);
+synth?.getVoices(); // the list loads in the background, so ask for it early
+
+const READING_MS = 42; // per character, when the sound is off
+const SLOWEST_MS = 120; // per character; some browsers never report the end of speech
+
+// Voice names differ by system, so each person gets a wish list and a pitch that keeps them apart.
+const CAST = {
+  guide: { wishes: [/samantha/i, /google us english/i, /aria/i, /jenny/i], pitch: 1.05, rate: 1.02 },
+  referee: { wishes: [/google uk english male/i, /daniel/i, /guy/i, /davis/i, /alex/i], pitch: 0.8, rate: 0.96 },
+  employer: { wishes: [/google uk english female/i, /karen/i, /moira/i, /michelle/i, /zira/i], pitch: 1.15, rate: 1 },
+};
+
+function voiceFor(speaker) {
+  const english = synth.getVoices().filter((voice) => voice.lang.startsWith('en'));
+  for (const wish of CAST[speaker].wishes) {
+    const voice = english.find((v) => wish.test(v.name));
+    if (voice) return voice;
+  }
+  return english[Object.keys(CAST).indexOf(speaker) % (english.length || 1)] ?? null;
+}
+
+/** Says one line. Returns { done, cancel }; `done` resolves when the line ends or is cancelled. */
+export function say({ speaker, text }, { sound }) {
+  let finish;
+  let timer;
+  const done = new Promise((resolve) => (finish = resolve));
+  const readSilently = () => {
+    clearTimeout(timer);
+    timer = setTimeout(finish, 700 + text.length * READING_MS);
+  };
+  if (sound && canSpeak) {
+    const { pitch, rate } = CAST[speaker];
+    const utterance = new SpeechSynthesisUtterance(text);
+    let started = false;
+    Object.assign(utterance, {
+      voice: voiceFor(speaker),
+      lang: 'en-US',
+      pitch,
+      rate,
+      onstart: () => (started = true),
+      onend: () => (started ? finish() : readSilently()), // a browser with no voices ends at once
+      onerror: readSilently,
+    });
+    timer = setTimeout(finish, 3_000 + text.length * SLOWEST_MS);
+    synth.speak(utterance);
+  } else {
+    readSilently();
+  }
+  done.then(() => clearTimeout(timer));
+  return {
+    done,
+    cancel: () => {
+      if (sound && canSpeak) synth.cancel();
+      finish();
+    },
+  };
+}
+
+const PAUSE_MS = 2_200; // people stop to think while giving testimony
+
+/** Listens until the caller pauses, then calls onDone(text). Returns a stop function that discards what was heard. */
+export function listen({ onText, onDone, onError }) {
+  const recognition = new Recognition();
+  Object.assign(recognition, { lang: 'en-US', continuous: true, interimResults: true });
+  let text = '';
+  let timer;
+  let live = true;
+  const end = (report) => {
+    if (!live) return;
+    live = false;
+    clearTimeout(timer);
+    recognition.abort();
+    report?.();
+  };
+  recognition.onresult = (event) => {
+    text = Array.from(event.results, (result) => result[0].transcript.trim()).join(' ');
+    onText(text);
+    clearTimeout(timer);
+    timer = setTimeout(() => end(() => onDone(text)), PAUSE_MS);
+  };
+  recognition.onerror = ({ error }) => {
+    if (error !== 'no-speech' && error !== 'aborted') end(() => onError(error));
+  };
+  recognition.onend = () => {
+    if (!live) return;
+    if (text) return end(() => onDone(text));
+    try {
+      recognition.start(); // the browser gave up waiting; keep listening
+    } catch {
+      end(() => onError('unavailable'));
+    }
+  };
+  recognition.start();
+  return () => end();
+}

@@ -1,0 +1,82 @@
+# WitnessReady
+
+Practice an Illinois unemployment appeal hearing out loud: answer a simulated referee, listen to the employer's side, wait your turn, respond, and hear how clearly you told your story.
+
+**Status:** the website and browser practice work. The phone line is built and tested with simulated calls, but has not taken a real call yet.
+
+This is a practice tool, not legal advice. It is not affiliated with any state agency. It runs **one fictional case only** and has not been reviewed by a lawyer. Do not enter real personal details.
+
+## Run it
+
+Needs Node.js 22.13 or later. No accounts or keys are required.
+
+```bash
+npm install
+npm run build
+npm start              # http://localhost:3000
+```
+
+For AI replies, copy `.env.example` to `.env` and set `GEMINI_API_KEY` ([create a key](https://aistudio.google.com/apikey)). Without a key, built-in rules are used. On Gemini's free tier, Google may use what callers say to improve its products.
+
+While working on the website, run `npm run dev` and `npm run dev:web` in two terminals and open http://localhost:5173.
+
+```bash
+npm test
+npm run demo:offline   # the hearing in a terminal
+npm run phone:simulate # a scripted phone call, no Twilio account needed
+```
+
+## Take real calls
+
+You need a Twilio account that is not on a trial, and a Twilio phone number.
+
+1. In the Twilio Console, accept the Predictive and Generative AI/ML Features Addendum under the Voice settings. Conversation Relay requires it.
+2. Make port 3000 reachable at a public `https://` address, for example with a tunnel.
+3. Set `TWILIO_AUTH_TOKEN`, `PUBLIC_URL` and `TWILIO_PHONE_NUMBER` in `.env`, then run `npm start`.
+4. Set your number's voice webhook to `PUBLIC_URL/voice`, using POST.
+
+Calls end after 10 minutes, after repeated silence, or when the caller says stop. The server takes 5 calls at once and rejects requests that Twilio did not sign. Twilio and its speech providers process the call audio.
+
+## Host it
+
+One Node process serves everything. Set `NODE_ENV=production`, and `TRUST_PROXY=1` if the host puts a proxy in front. Accounts and history live in one SQLite file (`DATABASE_PATH`). Hosts without a permanent disk will erase it on each restart; guest practice and phone calls still work.
+
+## How it fits together
+
+```
+Phone    -> Twilio Conversation Relay -> phone-line.js -> phone.js ------------+
+                                                                               +-> hearing.js -> guards.js
+Browser  -> WebSocket /api/practice   -> server.js     -> browser-practice.js -+        |
+         -> JSON /api                 -> api.js -> store.js (SQLite)              instant.js, model.js (Gemini)
+```
+
+Both channels run the same `Hearing`, so the safety rules apply everywhere.
+
+## Safety rules enforced in code
+
+- The employer can only say pre-written lines. Built-in rules pick the answer to common questions instantly. Gemini picks for unusual ones. Neither writes new lines.
+- Every employer line needs a source label, or it is blocked.
+- Referee follow-ups cannot add dates, times or numbers nobody mentioned.
+- Feedback must quote the caller word for word. Checks also block common legal-advice and prediction wording, but they cannot catch every phrasing.
+- The server keeps the transcript in memory only and clears it when the session ends. The database has no column for anything a caller said. Logs contain event names only.
+
+## Accounts
+
+Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, and sent in HttpOnly cookies. Requests that change something must come from the same site, and password guesses are rate limited. The app does not send email, so each account gets a one-time recovery code instead of a reset link.
+
+## Layout
+
+| Path | Job |
+|---|---|
+| `src/case.js` | The fictional case and all employer lines |
+| `src/hearing.js`, `src/guards.js` | Hearing stages and safety checks |
+| `src/instant.js`, `src/model.js` | Instant answers, Gemini calls and the offline stand-in |
+| `src/phone-line.js`, `src/phone.js` | Twilio's webhook and socket; one phone call |
+| `src/browser-practice.js` | One browser practice |
+| `src/api.js`, `src/store.js`, `src/passwords.js`, `src/limits.js` | Accounts, history and rate limits |
+| `src/server.js`, `src/site.js`, `src/start.js` | The server, the built website, and startup |
+| `web/src` | The website: `pages`, `components`, `lib`, `styles` |
+
+## License
+
+MIT

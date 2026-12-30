@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "witnessready", "runtimeExecutable": "npm", "runtimeArgs": ["start"], "port": 3000 },
+    {
+      "name": "witnessready-test",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["PORT=3100", "DATABASE_PATH=data/test.db", "node", "src/start.js", "--offline"],
+      "port": 3100
+    }
+  ]
+}
