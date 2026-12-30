@@ -1,4 +1,4 @@
-import { Rings } from './Rings.jsx';
+import { Voice } from './Voice.jsx';
 
 /** Three bubbles that hop. */
 export const Dots = ({ label = 'Loading' }) => (
@@ -10,7 +10,7 @@ export const Dots = ({ label = 'Loading' }) => (
 
 export const PageLoader = () => (
   <div className="center-stage page-loader" role="status">
-    <Rings count={5} active={2} mode="thinking" />
+    <Voice count={5} active={2} mode="thinking" />
     <span className="sr-only">Loading</span>
   </div>
 );

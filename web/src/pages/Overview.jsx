@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { CapsuleChart } from '../components/CapsuleChart.jsx';
 import { Skeleton } from '../components/Loader.jsx';
 import { PracticeRow } from '../components/PracticeRow.jsx';
-import { Rings } from '../components/Rings.jsx';
+import { Voice } from '../components/Voice.jsx';
 import { Button, Glass, LoadError, Rise } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 import { useLoad } from '../lib/api.js';
@@ -41,7 +41,7 @@ function Widgets({ sessions }) {
       <div className="widgets">
         <Glass as="section" className="launch">
           <h2>{last ? 'Ready for another round?' : 'Your first hearing is waiting'}</h2>
-          <Rings count={10} active={Math.min(9, furthest)} />
+          <Voice count={10} active={Math.min(9, furthest)} />
           <div className="launch-foot">
             <p className="big-figure"><strong>{finished}</strong> {finished === 1 ? 'hearing' : 'hearings'} finished</p>
             <Button to="/practice" size="large" arrow>Start a hearing</Button>

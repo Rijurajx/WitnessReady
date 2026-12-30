@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.jsx';
 import { Dots } from '../components/Loader.jsx';
-import { Rings } from '../components/Rings.jsx';
+import { Voice } from '../components/Voice.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Button, Glass, Logo, Speaker } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
@@ -132,7 +132,7 @@ function Live({ practice }) {
 
       <main className="call wrap">
         <Glass className="call-card">
-          <Rings count={10} active={Math.min(9, step)} mode={mode} label={`Part ${step + 1} of the hearing: ${STAGES[step].name}`} />
+          <Voice count={10} active={Math.min(9, step)} mode={mode} side={speaker === 'you' ? 'right' : 'left'} label={`Part ${step + 1} of the hearing: ${STAGES[step].name}`} />
           <div className="call-words" aria-live="polite">
             <AnimatePresence mode="wait">
               {current ? (
@@ -205,7 +205,7 @@ function Ended({ practice }) {
       <Glass className="panel after">
         <h1>{summary.completed ? 'You finished the hearing' : 'Practice ended'}</h1>
         <p>Your answers are cleared from this app.</p>
-        <Rings count={10} active={summary.completed ? 9 : 0} />
+        <Voice count={10} active={summary.completed ? 9 : 0} />
         <dl className="figures">
           <div><dt>Length</dt><dd>{clock(summary.durationMs)}</dd></div>
           <div><dt>Spoke over the witness</dt><dd>{summary.interruptions}</dd></div>
@@ -226,7 +226,7 @@ function Failed({ practice }) {
   return (
     <main className="center-stage" role="alert">
       <Glass className="panel is-centered">
-        <Rings count={5} active={0} />
+        <Voice count={5} active={0} />
         <h1>The line went quiet</h1>
         <p>{practice.problem}</p>
         <div className="actions"><Button size="large" onClick={practice.start}>Try again</Button><Button to="/" look="soft" size="large">Go home</Button></div>

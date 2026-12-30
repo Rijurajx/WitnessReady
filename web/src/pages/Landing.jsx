@@ -1,11 +1,12 @@
-import { ChevronDown, CornerDownLeft, FileCheck2 } from 'lucide-react';
+import { Check, ChevronDown, CornerDownLeft, FileCheck2 } from 'lucide-react';
 import { AnimatePresence, motion, useInView } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { latenessCase } from '../../../src/case.js';
 import { instantAnswer } from '../../../src/instant.js';
 import { Arc } from '../components/Arc.jsx';
-import { Rings } from '../components/Rings.jsx';
+import { Voice } from '../components/Voice.jsx';
 import { SiteFrame } from '../components/SiteFrame.jsx';
+import { Turns } from '../components/Turns.jsx';
 import { Button, Glass, Rise, Speaker } from '../components/ui.jsx';
 import { PEOPLE } from '../lib/people.js';
 import { useSectionScene } from '../lib/scene.js';
@@ -60,7 +61,7 @@ function Hero() {
           <ul className="cast">
             {['guide', 'referee', 'employer', 'you'].map((who) => <li key={who} className={who === line.who ? 'is-on' : ''}>{PEOPLE[who].name}</li>)}
           </ul>
-          <Rings count={6} active={2} mode="speaking" />
+          <Voice count={5} active={index} mode="speaking" side={line.who === 'you' ? 'right' : 'left'} />
         </div>
         <div className="hero-call-line">
           <AnimatePresence mode="wait"><motion.p key={index} {...swap}>{line.text}</motion.p></AnimatePresence>
@@ -75,14 +76,22 @@ const OUTCOMES = {
   interrupt: {
     who: 'referee',
     text: 'Please wait. You will have your turn to respond. Go ahead, Ms. Carter.',
+    turns: [{ who: 'employer', from: 0, to: 46 }, { who: 'you', from: 28, to: 46 }, { who: 'referee', from: 50, to: 64 }, { who: 'employer', from: 68, to: 100 }],
+    clash: [28, 46],
+    caption: 'You were both talking, so the referee had to step in.',
     note: 'The referee stops you, and Ms. Carter carries on. Afterward, the guide mentions that you spoke over her.',
   },
   wait: {
     who: 'referee',
     text: 'Thank you. Now it is your turn. How do you respond to what you just heard?',
+    turns: [{ who: 'employer', from: 0, to: 60 }, { who: 'referee', from: 64, to: 78 }, { who: 'you', from: 82, to: 100 }],
+    caption: 'One voice at a time. Now the floor is yours.',
     note: 'You heard everything she said, and now the referee is listening to you.',
   },
 };
+
+const TALKING = { turns: [{ who: 'employer', from: 0, to: 46 }], caption: 'Ms. Carter is still talking. What do you do?' };
+const MEMORY = latenessCase.facts.find((fact) => fact.date === 'October 28');
 
 function Moment() {
   const [choice, setChoice] = useState(null);
@@ -95,31 +104,43 @@ function Moment() {
         <h2>The hardest part is staying quiet</h2>
         <p>You are Jordan. You remember a chat about the holiday schedule. Then you hear this.</p>
       </Rise>
-      <Glass className="panel moment">
-        <Rings count={5} active={outcome ? 3 : 1} mode="speaking" />
-        <div className="moment-words" aria-live="polite">
-          <AnimatePresence mode="wait">
-            <motion.div key={choice ?? 'claim'} {...swap}>
-              <Speaker who={PEOPLE[speaker]} />
-              <blockquote>{outcome ? outcome.text : CLAIM}</blockquote>
-              {outcome && <p>{outcome.note}</p>}
-            </motion.div>
-          </AnimatePresence>
+      <div className="pair">
+        <Glass className="panel moment">
+          <div className="moment-words" aria-live="polite">
+            <AnimatePresence mode="wait">
+              <motion.div key={choice ?? 'claim'} {...swap}>
+                <Speaker who={PEOPLE[speaker]} />
+                <blockquote>{outcome ? outcome.text : CLAIM}</blockquote>
+                {outcome && <p>{outcome.note}</p>}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <Voice count={5} active={choice ? 3 : 1} mode={choice === 'wait' ? 'listening' : 'speaking'} side={choice === 'wait' ? 'right' : 'left'} />
+          <div className="actions">
+            {outcome ? (
+              <>
+                <Button to="/practice" arrow>Do the full hearing</Button>
+                <Button look="soft" onClick={() => setChoice(null)}>Hear it again</Button>
+              </>
+            ) : (
+              <>
+                <Button look="soft" onClick={() => setChoice('interrupt')}>“That’s not true!”</Button>
+                <Button look="soft" onClick={() => setChoice('wait')}>Let her finish</Button>
+              </>
+            )}
+          </div>
+        </Glass>
+        <div className="pair-side">
+          <Glass className="panel memory" delay={0.08}>
+            <h3>What you remember</h3>
+            <p><time>{MEMORY.date}</time>{MEMORY.text}</p>
+          </Glass>
+          <Glass className="panel floor" delay={0.16}>
+            <h3>Who is talking</h3>
+            <Turns {...(outcome ?? TALKING)} />
+          </Glass>
         </div>
-        <div className="actions">
-          {outcome ? (
-            <>
-              <Button to="/practice" arrow>Do the full hearing</Button>
-              <Button look="soft" onClick={() => setChoice(null)}>Hear it again</Button>
-            </>
-          ) : (
-            <>
-              <Button look="soft" onClick={() => setChoice('interrupt')}>“That’s not true!”</Button>
-              <Button look="soft" onClick={() => setChoice('wait')}>Let her finish</Button>
-            </>
-          )}
-        </div>
-      </Glass>
+      </div>
     </section>
   );
 }
@@ -131,11 +152,24 @@ const SUGGESTED = [
   'What did the October 6 warning say?',
 ];
 
+// Short names for the pages in her file, one per written answer.
+const FILE = {
+  A_SECOND_WARNING_RECORD: 'Record of the second warning',
+  A_OCT_28_TOPIC: 'The October 28 talk',
+  A_WITNESS: 'Who was in the room',
+  A_PHONE_CALL: 'Your call that morning',
+  A_FIRST_WARNING: 'The October 6 warning',
+  A_POLICY: 'The rule on lateness',
+  A_UNKNOWN: 'Anything else: no answer today',
+};
+
 function AskWitness() {
   const [asked, setAsked] = useState(null);
+  const [read, setRead] = useState([]);
   const ref = useSectionScene('employer', Boolean(asked));
   const ask = (question) => {
     const id = instantAnswer(question);
+    if (id) setRead((before) => [...new Set([...before, id])]);
     setAsked({ question, answer: employer.answers.find((a) => a.id === id) });
   };
   const submit = (event) => {
@@ -149,57 +183,75 @@ function AskWitness() {
         <h2>She can only say what’s in her file</h2>
         <p>AI never makes up an accusation here. Everything Ms. Carter says was written ahead of time and carries a source label. Go ahead, question her.</p>
       </Rise>
-      <Glass className="panel ask">
-        <div className="ask-answer" aria-live="polite">
-          <AnimatePresence mode="wait">
-            <motion.div key={asked?.question ?? 'none'} {...swap}>
-              <Speaker who={PEOPLE.employer} />
-              {!asked && <blockquote>What would you like to ask me?</blockquote>}
-              {asked?.answer && (
-                <>
-                  <blockquote>{asked.answer.text}</blockquote>
-                  <span className="source"><FileCheck2 size={16} strokeWidth={1.5} aria-hidden="true" /> From the fictional case file</span>
-                </>
-              )}
-              {asked && !asked.answer && (
-                <>
-                  <blockquote>That one isn’t an instant match.</blockquote>
-                  <p>In a practice hearing, AI picks which of her {employer.answers.length} written answers fits best. If none does, she says she has no answer today.</p>
-                </>
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-        <div className="chips">
-          {SUGGESTED.map((question) => (
-            <button key={question} type="button" className="chip" aria-pressed={asked?.question === question} onClick={() => ask(question)}>{question}</button>
-          ))}
-        </div>
-        <form className="ask-form" onSubmit={submit}>
-          <input id="ask-witness" name="question" placeholder="Or ask your own question" aria-label="Your question for Ms. Carter" maxLength={200} autoComplete="off" />
-          <button className="icon-button is-solid" aria-label="Ask"><CornerDownLeft size={18} strokeWidth={1.75} /></button>
-        </form>
-      </Glass>
+      <div className="pair is-flipped">
+        <Glass className="panel ask">
+          <div className="ask-answer" aria-live="polite">
+            <AnimatePresence mode="wait">
+              <motion.div key={asked?.question ?? 'none'} {...swap}>
+                <Speaker who={PEOPLE.employer} />
+                {!asked && <blockquote>What would you like to ask me?</blockquote>}
+                {asked?.answer && (
+                  <>
+                    <blockquote>{asked.answer.text}</blockquote>
+                    <span className="source"><FileCheck2 size={16} strokeWidth={1.5} aria-hidden="true" /> From the fictional case file</span>
+                  </>
+                )}
+                {asked && !asked.answer && (
+                  <>
+                    <blockquote>That one isn’t an instant match.</blockquote>
+                    <p>In a practice hearing, AI picks which of her {employer.answers.length} written answers fits best. If none does, she says she has no answer today.</p>
+                  </>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <div className="chips">
+            {SUGGESTED.map((question) => (
+              <button key={question} type="button" className="chip" aria-pressed={asked?.question === question} onClick={() => ask(question)}>{question}</button>
+            ))}
+          </div>
+          <form className="ask-form" onSubmit={submit}>
+            <input id="ask-witness" name="question" placeholder="Or ask your own question" aria-label="Your question for Ms. Carter" maxLength={200} autoComplete="off" />
+            <button className="icon-button is-solid" aria-label="Ask"><CornerDownLeft size={18} strokeWidth={1.75} /></button>
+          </form>
+        </Glass>
+        <Glass className="panel file" delay={0.1}>
+          <h3>Her whole file</h3>
+          <p>{employer.answers.length} answers, all written ahead of time. She has nothing else to say.</p>
+          <ol>
+            {employer.answers.map(({ id }) => {
+              const open = asked?.answer?.id === id;
+              return (
+                <li key={id} className={open ? 'is-open' : ''} aria-current={open || undefined}>
+                  {open && <motion.span layoutId="file-page" className="file-page" transition={{ type: 'spring', stiffness: 320, damping: 22 }} />}
+                  <span>{FILE[id]}</span>
+                  {read.includes(id) && <Check size={17} strokeWidth={2} aria-label="Asked" />}
+                </li>
+              );
+            })}
+          </ol>
+        </Glass>
+      </div>
     </section>
   );
 }
 
 const WALK = [
-  { who: 'guide', title: 'Learn the story', text: 'You play Jordan Ellis, a made-up grocery worker. The guide reads you the facts.' },
-  { who: 'referee', title: 'Take the oath', text: 'The simulated referee explains the rules and asks you to swear or affirm.' },
-  { who: 'you', title: 'Tell your side', text: 'Why did the job end? The referee follows up on what you left out.' },
-  { who: 'employer', title: 'Hear the employer', text: 'Ms. Carter tells it differently. You wait for your turn.' },
-  { who: 'you', title: 'Respond and ask', text: 'Answer what she said, then ask her one question.' },
-  { who: 'guide', title: 'Get feedback, try again', text: 'The guide quotes your own words back and offers a second try.' },
+  { who: 'guide', title: 'Learn the story', text: 'You play Jordan Ellis, a made-up grocery worker. The guide reads you the facts.', line: 'You called the store at 8:50, before your 9:00 shift, and you arrived at 9:25.' },
+  { who: 'referee', title: 'Take the oath', text: 'The simulated referee explains the rules and asks you to swear or affirm.', line: 'For practice, do you swear or affirm that your testimony will be the truth?' },
+  { who: 'you', title: 'Tell your side', text: 'Why did the job end? The referee follows up on what you left out.', line: 'In your own words, why did your job at Lakeside Grocery end?', by: 'referee' },
+  { who: 'employer', title: 'Hear the employer', text: 'Ms. Carter tells it differently. You wait for your turn.', line: employer.testimony[0].text },
+  { who: 'you', title: 'Respond and ask', text: 'Answer what she said, then ask her one question.', line: 'Do you have a question for Ms. Carter? You may ask one.', by: 'referee' },
+  { who: 'guide', title: 'Get feedback, try again', text: 'The guide quotes your own words back and offers a second try.', line: 'Would you like to try your response to the employer again?' },
 ];
 
 function Hearing() {
   const [step, setStep] = useState(0);
-  const { who, title, text } = WALK[step];
+  const { who, title, text, line, by = who } = WALK[step];
   const ref = useSectionScene(PEOPLE[who].scene, true);
   return (
     <section className="wrap section" id="hearing" ref={ref}>
-      <Rise className="section-head">
+      <Rise className="section-head is-wide">
         <h2>One hearing, start to finish</h2>
         <p>Slide along the call to see who speaks and what happens.</p>
       </Rise>
@@ -208,7 +260,10 @@ function Hearing() {
         <Arc steps={WALK.map((s) => s.title)} value={step} onChange={setStep} label="Part of the hearing" />
         <div className="walk-words" aria-live="polite">
           <AnimatePresence mode="wait">
-            <motion.div key={step} {...swap}><h3>{title}</h3><p>{text}</p></motion.div>
+            <motion.div key={step} {...swap}>
+              <div><h3>{title}</h3><p>{text}</p></div>
+              <figure className="heard"><figcaption>You’ll hear</figcaption><Speaker who={PEOPLE[by]} /><blockquote>{line}</blockquote></figure>
+            </motion.div>
           </AnimatePresence>
         </div>
       </Glass>

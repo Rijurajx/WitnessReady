@@ -6,10 +6,10 @@ import { Dots } from './Loader.jsx';
 
 export const Logo = ({ to = '/' }) => (
   <Link to={to} className="logo" aria-label="WitnessReady home">
-    <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" aria-hidden="true">
-      <circle cx="14" cy="14" r="12" strokeWidth="1" opacity=".55" />
-      <ellipse cx="14" cy="18" rx="12" ry="8" strokeWidth="1" opacity=".55" />
-      <ellipse cx="14" cy="21.5" rx="11.4" ry="4.5" strokeWidth="2.4" />
+    {/* A voice in a speech bubble. Its five bars trace a W. */}
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path strokeWidth="1.8" d="M9.5 3.5h13a6.5 6.5 0 0 1 6.5 6.5v7a6.5 6.5 0 0 1-6.5 6.5H15l-5.2 4.6c-.7.6-1.6.1-1.6-.8v-3.9A6.5 6.5 0 0 1 3 17v-7a6.5 6.5 0 0 1 6.5-6.5Z" />
+      <g strokeWidth="2.2"><path d="M8.4 9v5.5" /><path d="M12.2 13.5V18" /><path d="M16 11v4" /><path d="M19.8 13.5V18" /><path d="M23.6 9v5.5" /></g>
     </svg>
     <span>WitnessReady</span>
   </Link>
