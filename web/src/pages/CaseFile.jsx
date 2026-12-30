@@ -11,30 +11,39 @@ export function CaseFile() {
   return (
     <div className="page">
       <title>Case file | WitnessReady</title>
-      <Rise as="h1">Jordan Ellis and Lakeside Grocery</Rise>
-      <p className="page-intro">You play Jordan, who stocked shelves at a made-up store. This is what you know when the hearing starts.</p>
-      <Glass as="section" className="panel"><Facts /></Glass>
-      <Glass as="section" className="panel" delay={0.08}>
-        <header className="panel-head"><h2>What Ms. Carter will say</h2></header>
-        {open ? (
-          <ul className="lines">
-            {latenessCase.employer.testimony.map((line) => (
-              <li key={line.id}>
-                <Speaker who={PEOPLE.employer} />
-                <blockquote>{line.text}</blockquote>
-                <span className="source"><FileCheck2 size={16} strokeWidth={1.5} aria-hidden="true" /> From the fictional case file</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="sealed">
-            <Lock size={22} strokeWidth={1.5} aria-hidden="true" />
-            <p>In the practice, you hear this for the first time on the call. Try it once before you look.</p>
-            <Button look="soft" onClick={() => setOpen(true)}>Show her testimony</Button>
-          </div>
-        )}
-      </Glass>
-      <div className="actions"><Button to="/practice" arrow>Start a hearing</Button></div>
+      <header className="page-top">
+        <div>
+          <Rise as="h1">Jordan Ellis and Lakeside Grocery</Rise>
+          <p>You play Jordan, who stocked shelves at a made-up store. You and Ms. Carter remember it differently.</p>
+        </div>
+        <Button to="/practice" arrow>Start a hearing</Button>
+      </header>
+      <div className="pair is-even">
+        <Glass as="section" className="panel">
+          <header className="panel-head"><h2>What you know</h2></header>
+          <Facts />
+        </Glass>
+        <Glass as="section" className="panel hers" delay={0.08}>
+          <header className="panel-head"><h2>What Ms. Carter will say</h2></header>
+          {open ? (
+            <ul className="lines">
+              {latenessCase.employer.testimony.map((line) => (
+                <li key={line.id}>
+                  <Speaker who={PEOPLE.employer} />
+                  <blockquote>{line.text}</blockquote>
+                  <span className="source"><FileCheck2 size={16} strokeWidth={1.5} aria-hidden="true" /> From the fictional case file</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="sealed">
+              <span className="seal"><Lock size={30} strokeWidth={1.25} aria-hidden="true" /></span>
+              <p>In the practice, you hear this for the first time on the call. Try it once before you look.</p>
+              <Button look="soft" onClick={() => setOpen(true)}>Show her testimony</Button>
+            </div>
+          )}
+        </Glass>
+      </div>
     </div>
   );
 }

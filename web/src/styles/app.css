@@ -12,9 +12,28 @@
 
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 26px; }
 .page > h1 { margin-bottom: 14px; }
-.page-intro { max-width: 600px; margin-bottom: 20px; }
+.page-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px 40px; margin-bottom: 18px; }
+.page-top p { max-width: 600px; margin-top: 12px; }
 .page > .actions { margin-top: 14px; }
-.page.is-narrow { max-width: 600px; }
+.pair.is-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pair.is-loose { align-items: start; }
+.is-sticky { position: sticky; top: 20px; }
+.empty { display: grid; justify-items: center; align-content: center; gap: 16px; text-align: center; }
+.empty .voice { width: 150px; }
+.empty p { max-width: 320px; }
+.points { display: grid; }
+.points li { padding: 18px 0; }
+.points li:first-child { padding-top: 0; }
+.points li:last-child { padding-bottom: 0; }
+.points li + li { border-top: 1px solid var(--hair); }
+.points h3 { font-size: 18px; font-weight: 500; }
+.points p { margin-top: 4px; }
+.is-numbered { counter-reset: step; }
+.is-numbered li { position: relative; padding-block: 14px; padding-left: 56px; counter-increment: step; }
+.is-numbered li::before { content: counter(step); position: absolute; left: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); font-weight: 500; }
+.farewell { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; }
+.farewell p { margin-top: 6px; }
+form.panel.stack { align-content: start; grid-auto-rows: max-content; }
 .back { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
 .widgets { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 12px; }
 .widgets > div:last-child { display: grid; gap: 12px; }
@@ -68,6 +87,9 @@
 .timeline li > span:first-child { display: grid; line-height: 1.3; }
 .timeline small { font-size: 15px; color: var(--soft); }
 .timeline .row-time { text-align: right; }
+.timeline.is-compact li { grid-template-columns: 124px 1fr 28px; gap: 14px; }
+.timeline.is-compact .timeline-track { height: 20px; }
+.timeline.is-compact .timeline-track i { min-width: 20px; }
 .timeline-track { height: 26px; border-radius: 13px; background: rgb(255 255 255 / 0.09); }
 .timeline-track i { display: block; height: 100%; min-width: 26px; border-radius: 13px; background: rgb(255 255 255 / 0.85); animation: grow 0.9s var(--bounce) backwards; }
 @keyframes grow { from { width: 26px; } }
@@ -80,10 +102,13 @@
 .facts time { font-weight: 500; }
 .lines { display: grid; gap: 34px; }
 .lines blockquote { margin-top: 10px; }
-.sealed { display: grid; justify-items: start; gap: 16px; }
-.sealed p { max-width: 460px; }
-.dial { display: grid; justify-items: start; gap: 20px; max-width: 640px; }
-.dial .voice { width: 170px; }
+.hers { display: grid; grid-template-rows: auto 1fr; }
+.sealed { display: grid; justify-items: center; align-content: center; gap: 20px; text-align: center; }
+.sealed p { max-width: 340px; }
+.seal { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); }
+.dial { display: grid; grid-template-rows: 1fr; grid-auto-rows: max-content; justify-items: start; gap: 20px; }
+.dial .voice { width: 210px; }
+.dial p { max-width: 480px; }
 .dial > a:not(.button), .dial-off { font-size: clamp(38px, 6vw, 62px); font-weight: 300; line-height: 1; letter-spacing: -0.03em; text-decoration: none; }
 
 /* Practice room */
@@ -140,6 +165,9 @@
 @media (max-width: 900px) {
   .widgets, .two-up, .lobby { grid-template-columns: minmax(0, 1fr); }
   .widgets > div:last-child { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pair.is-even { grid-template-columns: minmax(0, 1fr); }
+  .is-sticky { position: relative; top: auto; }
+  .sealed { padding-block: 20px; }
 }
 @media (max-width: 720px) {
   .shell { padding-bottom: 120px; }
@@ -157,8 +185,9 @@
   .figures dt { font-size: 15px; line-height: 1.3; }
   .figures dd { font-size: 30px; }
   .timeline li { grid-template-columns: 1fr auto; gap: 6px 12px; }
-  .timeline-track { grid-row: 2; grid-column: 1 / -1; height: 18px; }
+  .timeline:not(.is-compact) .timeline-track { grid-row: 2; grid-column: 1 / -1; height: 18px; }
   .timeline-track i { min-width: 18px; }
+  .timeline.is-compact li { grid-template-columns: 112px 1fr 18px; gap: 10px; }
   .timeline li > span:first-child { display: flex; gap: 8px; align-items: baseline; }
   .room-bar { padding-block: 14px; gap: 8px; }
   .room-now { gap: 10px; padding: 0 18px; line-height: 1.15; }
