@@ -27,7 +27,7 @@ export function Shell() {
       <header className="shell-top wrap">
         <Logo />
         <div className="glass">
-          <span className="who">{user.name}</span>
+          <span className="who">{user.username ?? user.name}</span>
           <button type="button" className="icon-button" onClick={leave} aria-label="Sign out" title="Sign out"><LogOut size={18} strokeWidth={1.5} /></button>
         </div>
       </header>

@@ -34,7 +34,33 @@ A free Render server sleeps after 15 quiet minutes and takes about a minute to w
 
 Render's documentation neither allows nor forbids this. Its 750 free hours a month cover one server running all the time, so don't run a second one in the same workspace.
 
-## 4. Open the phone line
+## 4. Email codes: Brevo
+
+Without this step, sign-up works but nobody's email is checked.
+
+1. Sign up at https://www.brevo.com. The free plan sends 300 emails a day and needs no card.
+2. Add a sender under the senders settings, with an address you can open, and confirm it from the email Brevo sends.
+3. Create an API key (not an SMTP key).
+4. In Brevo's security settings, open **Authorized IPs** and make sure unknown addresses are not blocked for API keys. Render's address can change, so blocking would stop the codes.
+5. In Render, open the service, then **Environment**, and add `BREVO_API_KEY` and `EMAIL_FROM` (the sender from step 2).
+
+Sign up once with a second address to test it. Mail sent from a free address such as Gmail, without your own domain, may land in spam. If no code arrives, the Render log says `email not sent` with Brevo's reason.
+
+## 5. Continue with Google
+
+Without this step, the Google button stays hidden.
+
+1. Open https://console.cloud.google.com and create a project.
+2. Open **Google Auth Platform** and fill in the app name and support email. Choose **External** users. Add no scopes and no logo.
+3. Under **Audience**, publish the app, so that anyone can use it. Only the name and email are requested, which needs no review by Google.
+4. Under **Clients**, create a client of type **Web application**. Add these redirect addresses exactly:
+   - `https://YOUR-ADDRESS/api/auth/google/callback`
+   - `http://localhost:3000/api/auth/google/callback`
+5. In Render, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+The log then says `Google sign-in: on`, with the address it returns to.
+
+## 6. Open the phone line
 
 This needs an upgraded Twilio account and a phone number.
 

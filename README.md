@@ -64,7 +64,7 @@ Both channels run the same `Hearing`, so the safety rules apply everywhere.
 
 ## Accounts
 
-Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, and sent in HttpOnly cookies. Requests that change something must come from the same site, and password guesses are rate limited. The app does not send email, so each account gets a one-time recovery code instead of a reset link.
+Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, and sent in HttpOnly cookies. Requests that change something must come from the same site, and password guesses are rate limited. A new account starts once its emailed 6-digit code is entered (15 minutes, 5 tries), if `BREVO_API_KEY` and `EMAIL_FROM` are set. Continue with Google appears if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, and uses the OpenID Connect server flow with PKCE. Accounts with a password get a one-time recovery code for resets.
 
 ## Layout
 

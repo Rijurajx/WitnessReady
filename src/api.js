@@ -1,23 +1,36 @@
 import { z } from 'zod';
 import { RateLimit, clientAddress } from './limits.js';
-import { checkPassword, digest, hashPassword, newRecoveryCode, newToken, recoveryDigest } from './passwords.js';
+import { checkPassword, digest, hashPassword, newEmailCode, newRecoveryCode, newToken, recoveryDigest } from './passwords.js';
 
 const LOGIN_DAYS = 14;
 const MAX_BODY = 10_000;
 const MINUTE = 60_000;
+const CODE = { life: 15 * MINUTE, maxTries: 5, maxSends: 4, waitMs: 30_000 };
 
 const email = z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a valid email address.'));
 const name = z.string().trim().min(1, 'Enter a name.').max(60, 'Use 60 characters or fewer.');
+const username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z][a-z0-9_]{2,19}$/, 'Use 3 to 20 letters, numbers or underscores, starting with a letter.');
 const newPassword = z.string().min(10, 'Use at least 10 characters.').max(200, 'Use 200 characters or fewer.');
 const anyPassword = z.string().min(1, 'Enter your password.').max(200, 'That password is too long.');
 
 const BODIES = {
-  signUp: z.object({ name, email, password: newPassword }),
-  signIn: z.object({ email, password: anyPassword }),
+  signUp: z
+    .object({ name, username, email, password: newPassword, confirm: z.string() })
+    .refine((form) => form.password === form.confirm, { path: ['confirm'], error: 'The two passwords don’t match.' }),
+  signUpToken: z.object({ token: z.string().min(1).max(100) }),
+  verify: z.object({ token: z.string().min(1).max(100), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from the email.') }),
+  googleFinish: z.object({ name, username }),
+  signIn: z.object({ login: z.string().trim().toLowerCase().min(1, 'Enter your username or email.').max(200), password: anyPassword }),
   reset: z.object({ email, recoveryCode: z.string().min(1, 'Enter your recovery code.').max(60), password: newPassword }),
-  rename: z.object({ name }),
+  rename: z.object({ name, username }),
   changePassword: z.object({ current: anyPassword, password: newPassword }),
+  firstPassword: z.object({ password: newPassword }),
   deleteAccount: z.object({ password: anyPassword }),
+  deleteGoogleAccount: z.object({ email }),
 };
 
 class Refusal extends Error {
@@ -28,19 +41,26 @@ class Refusal extends Error {
   }
 }
 
-/** The website's JSON API: accounts and practice history. */
-export function createApi({ store, trustProxy = false, secureCookies = true, info = {}, log = () => {} }) {
+/**
+ * The website's JSON API: accounts and practice history.
+ * Without a `mailer`, emails go unchecked. Without `google`, there is no Google sign-in.
+ */
+export function createApi({ store, mailer = null, google = null, trustProxy = false, secureCookies = true, info = {}, log = () => {} }) {
   const cookieName = secureCookies ? '__Host-witnessready' : 'witnessready';
+  const googleCookie = `${cookieName}-google`; // holds the sign-in’s secrets while the visitor is at Google
+  const signupCookie = `${cookieName}-signup`; // points to a Google sign-up that still needs a username
   const byAddress = new RateLimit(60, 15 * MINUTE);
   const byAccount = new RateLimit(10, 15 * MINUTE);
   const signUps = new RateLimit(10, 60 * MINUTE);
+  const codesPerEmail = new RateLimit(5, 60 * MINUTE);
 
-  const loginToken = (req) =>
+  const readCookie = (req, name) =>
     req.headers.cookie
       ?.split(';')
       .map((part) => part.trim())
-      .find((part) => part.startsWith(`${cookieName}=`))
-      ?.slice(cookieName.length + 1);
+      .find((part) => part.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
+  const loginToken = (req) => readCookie(req, cookieName);
 
   /** Who is signed in, or null. Visitors without a login cookie never touch the database. */
   const userFor = async (req) => {
@@ -48,13 +68,13 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
     return token ? store.userByLogin(digest(token)) : null;
   };
 
-  const cookie = (value, maxAge) =>
-    `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
+  const setCookie = (res, name, value, seconds) =>
+    res.appendHeader('set-cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secureCookies ? '; Secure' : ''}`);
 
   const logIn = async (res, userId) => {
     const token = newToken();
     await store.addLogin(userId, digest(token), Date.now() + LOGIN_DAYS * 24 * 60 * MINUTE);
-    res.setHeader('set-cookie', cookie(token, LOGIN_DAYS * 24 * 60 * 60));
+    setCookie(res, cookieName, token, LOGIN_DAYS * 24 * 60 * 60);
   };
 
   /** Limits password guesses, both from one address and against one account. */
@@ -70,6 +90,41 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
     return route({ ...context, user });
   };
 
+  const refuseTaken = async (input) => {
+    if (await store.userByEmail(input.email)) {
+      throw new Refusal(409, 'That email already has an account.', { email: 'That email already has an account. Sign in instead.' });
+    }
+    if (await store.userByUsername(input.username)) {
+      throw new Refusal(409, 'That username is taken.', { username: 'That username is taken. Try another.' });
+    }
+  };
+  /** Creates the account and signs in. Returns what the page needs next. */
+  const open = async (res, details) => {
+    const recoveryCode = newRecoveryCode();
+    const id = await store.addUser({ ...details, recoveryHash: recoveryDigest(recoveryCode) });
+    if (!id) {
+      await refuseTaken(details);
+      throw new Refusal(409, 'That account already exists. Try signing in.');
+    }
+    await logIn(res, id);
+    return { user: publicUser(await store.userByEmail(details.email)), recoveryCode };
+  };
+  const mailCode = async (to, code) => {
+    try {
+      await mailer.sendCode(to, code);
+    } catch (error) {
+      log('email not sent', error.code ?? error.name);
+      throw new Refusal(502, 'We couldn’t send the email just now. Please try again in a minute.');
+    }
+  };
+  const googleSignup = async (req) => {
+    const token = readCookie(req, signupCookie);
+    const signup = token ? await store.signup(digest(token)) : null;
+    if (!signup?.google_id) throw new Refusal(410, 'That sign-up has expired. Continue with Google again.');
+    return signup;
+  };
+  const STALE = 'That code has expired. Please sign up again.';
+
   const routes = {
     'GET /api/info': () => info,
     'GET /api/me': async ({ req }) => {
@@ -78,25 +133,103 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
     },
 
     'POST /api/auth/sign-up': async ({ req, res, body }) => {
-      const input = parse(BODIES.signUp, body);
+      const { confirm, ...input } = parse(BODIES.signUp, body);
       if (!signUps.allow(clientAddress(req, trustProxy))) throw new Refusal(429, 'Too many new accounts from here. Try again in an hour.');
-      const recoveryCode = newRecoveryCode();
-      const id = await store.addUser({
-        email: input.email,
-        name: input.name,
-        passwordHash: await hashPassword(input.password),
-        recoveryHash: recoveryDigest(recoveryCode),
-      });
-      if (!id) throw new Refusal(409, 'That email already has an account.', { email: 'That email already has an account. Sign in instead.' });
-      await logIn(res, id);
-      return { user: { name: input.name, email: input.email }, recoveryCode };
+      await refuseTaken(input);
+      const details = { email: input.email, username: input.username, name: input.name, passwordHash: await hashPassword(input.password) };
+      if (!mailer) return open(res, details);
+
+      if (!codesPerEmail.allow(input.email)) throw new Refusal(429, 'We’ve sent several codes to that email. Try again in an hour.');
+      const [token, code] = [newToken(), newEmailCode()];
+      await store.addSignup({ ...details, tokenHash: digest(token), codeHash: digest(token + code), expiresAt: Date.now() + CODE.life });
+      await mailCode(input.email, code);
+      return { verify: { token, email: input.email } };
+    },
+
+    'POST /api/auth/sign-up/verify': async ({ res, body }) => {
+      const { token, code } = parse(BODIES.verify, body);
+      const key = digest(token);
+      const signup = await store.signup(key);
+      if (!signup?.code_hash) throw new Refusal(410, STALE);
+      if (!(await store.trySignup(key, CODE.maxTries))) throw new Refusal(429, 'Too many wrong codes. Ask for a new one.');
+      if (signup.code_hash !== digest(token + code)) throw new Refusal(400, 'That code isn’t right.', { code: 'That code isn’t right. Check the newest email.' });
+      if (!(await store.removeSignup(key))) throw new Refusal(410, STALE);
+      return open(res, { email: signup.email, username: signup.username, name: signup.name, passwordHash: signup.password_hash, emailVerified: true });
+    },
+
+    'POST /api/auth/sign-up/resend': async ({ body }) => {
+      const { token } = parse(BODIES.signUpToken, body);
+      const key = digest(token);
+      const signup = await store.signup(key);
+      if (!mailer || !signup?.code_hash) throw new Refusal(410, STALE);
+      const code = newEmailCode();
+      const renewed = await store.renewSignup(key, { codeHash: digest(token + code), expiresAt: Date.now() + CODE.life, ...CODE });
+      if (!renewed) throw new Refusal(429, 'We just sent a code. Check your spam folder, or wait a moment.');
+      await mailCode(signup.email, code);
+      return {};
+    },
+
+    'GET /api/auth/google': ({ req, res }) => {
+      if (!google) throw new Refusal(404, 'Not found.');
+      const next = new URL(req.url, 'http://localhost').searchParams.get('next') ?? '';
+      const { url, secrets } = google.begin();
+      setCookie(res, googleCookie, `${secrets}.${Buffer.from(inside(next)).toString('base64url')}`, 10 * 60);
+      return { redirect: url };
+    },
+
+    'GET /api/auth/google/callback': async ({ req, res }) => {
+      if (!google) throw new Refusal(404, 'Not found.');
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      const secrets = readCookie(req, googleCookie) ?? '';
+      setCookie(res, googleCookie, '', 0);
+      if (query.get('error')) return { redirect: '/sign-in' }; // they changed their mind
+      try {
+        if (!byAddress.allow(clientAddress(req, trustProxy))) return { redirect: '/sign-in?problem=busy' };
+        const person = await google.finish({ code: query.get('code'), state: query.get('state'), secrets });
+        const next = inside(Buffer.from(secrets.split('.')[3] ?? '', 'base64url').toString('utf8'));
+        let user = await store.userByGoogle(person.id);
+        if (!user) {
+          user = await store.userByEmail(person.email);
+          if (user && (user.google_id || !person.ownsMailbox)) return { redirect: '/sign-in?problem=password' };
+          if (user?.email_verified) await store.linkGoogle(user.id, person.id);
+          else if (user) await store.claimWithGoogle(user.id, person.id, recoveryDigest(newRecoveryCode()));
+        }
+        if (user) {
+          await logIn(res, user.id);
+          return { redirect: next };
+        }
+        const token = newToken();
+        await store.addSignup({ tokenHash: digest(token), email: person.email, name: person.name.trim().slice(0, 60), googleId: person.id, expiresAt: Date.now() + 30 * MINUTE });
+        setCookie(res, signupCookie, token, 30 * 60);
+        return { redirect: '/sign-up/google' };
+      } catch (error) {
+        log('google sign-in failed', error.code ?? error.message);
+        return { redirect: '/sign-in?problem=google' };
+      }
+    },
+
+    // A first Google sign-in still needs a username.
+    'GET /api/auth/google/sign-up': async ({ req }) => {
+      const signup = await googleSignup(req);
+      const guess = signup.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '').slice(0, 20);
+      const free = username.safeParse(guess).success && !(await store.userByUsername(guess));
+      return { name: signup.name, email: signup.email, username: free ? guess : '' };
+    },
+    'POST /api/auth/google/sign-up': async ({ req, res, body }) => {
+      const input = parse(BODIES.googleFinish, body);
+      const signup = await googleSignup(req);
+      if (await store.userByUsername(input.username)) throw new Refusal(409, 'That username is taken.', { username: 'That username is taken. Try another.' });
+      if (!(await store.removeSignup(signup.token_hash))) throw new Refusal(410, 'That sign-up has expired. Continue with Google again.');
+      const { user } = await open(res, { ...input, email: signup.email, googleId: signup.google_id, emailVerified: true });
+      setCookie(res, signupCookie, '', 0);
+      return { user };
     },
 
     'POST /api/auth/sign-in': async ({ req, res, body }) => {
       const input = parse(BODIES.signIn, body);
-      guard(req, input.email);
-      const found = await store.userByEmail(input.email);
-      if (!(await checkPassword(input.password, found?.password_hash))) throw new Refusal(401, "That email and password don't match.");
+      const found = await (input.login.includes('@') ? store.userByEmail(input.login) : store.userByUsername(input.login));
+      guard(req, found?.id ?? input.login);
+      if (!(await checkPassword(input.password, found?.password_hash))) throw new Refusal(401, "That sign-in and password don't match.");
       await logIn(res, found.id);
       return { user: publicUser(found) };
     },
@@ -104,14 +237,14 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
     'POST /api/auth/sign-out': async ({ req, res }) => {
       const token = loginToken(req);
       if (token) await store.removeLogin(digest(token));
-      res.setHeader('set-cookie', cookie('', 0));
+      setCookie(res, cookieName, '', 0);
       return {};
     },
 
     'POST /api/auth/reset': async ({ req, res, body }) => {
       const input = parse(BODIES.reset, body);
-      guard(req, input.email);
       const found = await store.userByEmail(input.email);
+      guard(req, found?.id ?? input.email);
       const passwordHash = await hashPassword(input.password);
       const recoveryCode = newRecoveryCode();
       // The code works once. Using it hands out a new one.
@@ -124,34 +257,37 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
         }));
       if (!done) throw new Refusal(401, "That email and recovery code don't match.");
       await logIn(res, found.id);
-      return { user: publicUser(found), recoveryCode };
+      return { user: publicUser(await store.userByEmail(input.email)), recoveryCode };
     },
 
     'PATCH /api/me': signedIn(async ({ user, body }) => {
       const input = parse(BODIES.rename, body);
-      await store.rename(user.id, input.name);
-      return { user: publicUser({ ...user, name: input.name }) };
+      if (!(await store.rename(user.id, input))) throw new Refusal(409, 'That username is taken.', { username: 'That username is taken. Try another.' });
+      return { user: publicUser({ ...user, ...input }) };
     }),
 
     'POST /api/me/password': signedIn(async ({ req, res, user, body }) => {
-      const input = parse(BODIES.changePassword, body);
-      guard(req, user.email);
-      if (!(await checkPassword(input.current, user.password_hash))) {
+      const input = parse(user.password_hash ? BODIES.changePassword : BODIES.firstPassword, body);
+      guard(req, user.id);
+      if (user.password_hash && !(await checkPassword(input.current, user.password_hash))) {
         throw new Refusal(403, 'Your current password is wrong.', { current: 'Your current password is wrong.' });
       }
       await store.setPassword(user.id, await hashPassword(input.password));
       await logIn(res, user.id);
-      return {};
+      return { user: publicUser({ ...user, password_hash: 'set' }) };
     }),
 
     'DELETE /api/me': signedIn(async ({ req, res, user, body }) => {
-      const input = parse(BODIES.deleteAccount, body);
-      guard(req, user.email);
-      if (!(await checkPassword(input.password, user.password_hash))) {
+      guard(req, user.id);
+      if (!user.password_hash) {
+        // Google-only accounts have no password to ask for.
+        const input = parse(BODIES.deleteGoogleAccount, body);
+        if (input.email !== user.email) throw new Refusal(403, 'That is not this account’s email.', { email: 'That is not this account’s email.' });
+      } else if (!(await checkPassword(parse(BODIES.deleteAccount, body).password, user.password_hash))) {
         throw new Refusal(403, 'That password is wrong.', { password: 'That password is wrong.' });
       }
       await store.deleteUser(user.id);
-      res.setHeader('set-cookie', cookie('', 0));
+      setCookie(res, cookieName, '', 0);
       return {};
     }),
 
@@ -178,7 +314,9 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
       const changes = req.method !== 'GET';
       if (changes && !sameOrigin(req)) throw new Refusal(403, 'This request came from another site.');
       const body = changes ? await readJson(req) : {};
-      send(200, await route({ req, res, body, id }));
+      const result = await route({ req, res, body, id });
+      if (result.redirect) return res.writeHead(302, { location: result.redirect, 'cache-control': 'no-store' }).end();
+      return send(200, result);
     } catch (error) {
       if (error instanceof Refusal) return send(error.status, { error: error.message, fields: error.fields });
       log('api error', error.name);
@@ -189,7 +327,17 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
   return { handle, userFor };
 }
 
-const publicUser = ({ name, email }) => ({ name, email });
+const publicUser = (user) => ({
+  name: user.name,
+  username: user.username,
+  email: user.email,
+  emailVerified: Boolean(user.email_verified),
+  google: Boolean(user.google_id),
+  hasPassword: Boolean(user.password_hash),
+});
+
+/** Only ever send people on to our own dashboard. */
+const inside = (path) => (/^\/dashboard(\/[\w/-]*)?$/.test(path) ? path : '/dashboard');
 
 /** Browsers send Origin with every request that changes something, so a missing one is refused too. */
 export function sameOrigin(req) {

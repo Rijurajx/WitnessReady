@@ -25,8 +25,31 @@ const TABLES = [
     retried INTEGER NOT NULL,
     stages TEXT NOT NULL
   ) STRICT`,
+  // Sign-ups waiting for an emailed code, or for a username after Google. They become users only when finished.
+  `CREATE TABLE IF NOT EXISTS signups (
+    token_hash TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    username TEXT,
+    name TEXT NOT NULL,
+    password_hash TEXT,
+    google_id TEXT,
+    code_hash TEXT,
+    tries INTEGER NOT NULL DEFAULT 0,
+    sends INTEGER NOT NULL DEFAULT 1,
+    sent_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT`,
   'CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id, started_at DESC)',
   'CREATE INDEX IF NOT EXISTS logins_by_user ON logins(user_id)',
+];
+
+// Added after the first accounts were made, so those have no username and an unchecked email.
+const ADDED = [
+  'ALTER TABLE users ADD COLUMN username TEXT',
+  'ALTER TABLE users ADD COLUMN google_id TEXT',
+  'ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0',
+  'CREATE UNIQUE INDEX users_by_username ON users(username)',
+  'CREATE UNIQUE INDEX users_by_google ON users(google_id)',
 ];
 
 /**
@@ -48,11 +71,21 @@ export class Store {
 
   /** Creates the tables once. If the database can’t be reached, the next request tries again. */
   ready() {
-    this.#ready ??= this.#db.batch(TABLES, 'write').catch((error) => {
+    this.#ready ??= this.#prepare().catch((error) => {
       this.#ready = null;
       throw error;
     });
     return this.#ready;
+  }
+
+  async #prepare() {
+    await this.#db.batch(TABLES, 'write');
+    try {
+      await this.#db.execute('SELECT username, google_id, email_verified FROM users LIMIT 0');
+    } catch (error) {
+      if (!/no such column/i.test(error.message)) throw error;
+      await this.#db.batch(ADDED, 'write');
+    }
   }
 
   /** A tiny query. Turso archives free databases that nobody uses for 10 days. */
@@ -73,17 +106,24 @@ export class Store {
     return this.#db.batch(statements.map(([sql, ...args]) => ({ sql, args })), 'write');
   }
 
-  /** Returns the new user's id, or null if the email is taken. */
-  async addUser({ email, name, passwordHash, recoveryHash }) {
+  /** Returns the new user's id, or null if the email, username or Google account is taken. No password hash means Google only. */
+  async addUser({ email, username = null, name, passwordHash = '', recoveryHash, googleId = null, emailVerified = false }) {
     const id = randomUUID();
     const { rowsAffected } = await this.#run(
-      'INSERT INTO users VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING',
-      id, email, name, passwordHash, recoveryHash, Date.now(),
+      `INSERT INTO users (id, email, username, name, password_hash, recovery_hash, google_id, email_verified, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      id, email, username, name, passwordHash, recoveryHash, googleId, Number(emailVerified), Date.now(),
     );
     return rowsAffected ? id : null;
   }
   userByEmail(email) {
     return this.#first('SELECT * FROM users WHERE email = ?', email);
+  }
+  userByUsername(username) {
+    return this.#first('SELECT * FROM users WHERE username = ?', username);
+  }
+  userByGoogle(googleId) {
+    return this.#first('SELECT * FROM users WHERE google_id = ?', googleId);
   }
   userByLogin(tokenHash) {
     return this.#first(
@@ -91,8 +131,63 @@ export class Store {
       tokenHash, Date.now(),
     );
   }
-  async rename(userId, name) {
-    await this.#run('UPDATE users SET name = ? WHERE id = ?', name, userId);
+  /** False if the username belongs to someone else. */
+  async rename(userId, { name, username }) {
+    const { rowsAffected } = await this.#run(
+      'UPDATE users SET name = ?, username = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE username = ? AND id <> ?)',
+      name, username, userId, username, userId,
+    );
+    return rowsAffected > 0;
+  }
+  /** Adds Google sign-in to an account whose email was already checked. */
+  async linkGoogle(userId, googleId) {
+    await this.#run('UPDATE users SET google_id = ? WHERE id = ?', googleId, userId);
+  }
+  /**
+   * Gives an account with an unchecked email to the person Google says owns it.
+   * Whoever made it might be someone else, so the old password, recovery code and logins stop working.
+   */
+  async claimWithGoogle(userId, googleId, recoveryHash) {
+    await this.#together(
+      ["UPDATE users SET google_id = ?, email_verified = 1, password_hash = '', recovery_hash = ? WHERE id = ?", googleId, recoveryHash, userId],
+      ['DELETE FROM logins WHERE user_id = ?', userId],
+    );
+  }
+
+  async addSignup({ tokenHash, email, username = null, name, passwordHash = null, googleId = null, codeHash = null, expiresAt }) {
+    const now = Date.now();
+    await this.#together(
+      ['DELETE FROM signups WHERE expires_at <= ?', now],
+      [
+        `INSERT INTO signups (token_hash, email, username, name, password_hash, google_id, code_hash, sent_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        tokenHash, email, username, name, passwordHash, googleId, codeHash, now, expiresAt,
+      ],
+    );
+  }
+  signup(tokenHash) {
+    return this.#first('SELECT * FROM signups WHERE token_hash = ? AND expires_at > ?', tokenHash, Date.now());
+  }
+  /** Counts one guess at the emailed code. False once there are no guesses left. */
+  async trySignup(tokenHash, maxTries) {
+    const { rowsAffected } = await this.#run(
+      'UPDATE signups SET tries = tries + 1 WHERE token_hash = ? AND expires_at > ? AND tries < ?',
+      tokenHash, Date.now(), maxTries,
+    );
+    return rowsAffected > 0;
+  }
+  /** Swaps in a new code. False if one was sent moments ago or too many were sent. */
+  async renewSignup(tokenHash, { codeHash, expiresAt, maxSends, waitMs }) {
+    const now = Date.now();
+    const { rowsAffected } = await this.#run(
+      'UPDATE signups SET code_hash = ?, expires_at = ?, sent_at = ?, tries = 0, sends = sends + 1 WHERE token_hash = ? AND expires_at > ? AND sends < ? AND sent_at <= ?',
+      codeHash, expiresAt, now, tokenHash, now, maxSends, now - waitMs,
+    );
+    return rowsAffected > 0;
+  }
+  /** True for exactly one caller, so a sign-up can only be finished once. */
+  async removeSignup(tokenHash) {
+    return (await this.#run('DELETE FROM signups WHERE token_hash = ?', tokenHash)).rowsAffected > 0;
   }
   /** Changes the password and signs out every device. */
   async setPassword(userId, passwordHash) {

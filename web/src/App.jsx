@@ -14,6 +14,7 @@ const Safety = page(() => import('./pages/Safety.jsx'), 'Safety');
 const Practice = page(() => import('./pages/Practice.jsx'), 'Practice');
 const SignIn = page(auth, 'SignIn');
 const SignUp = page(auth, 'SignUp');
+const GoogleSignUp = page(auth, 'GoogleSignUp');
 const Reset = page(auth, 'Reset');
 const Shell = page(() => import('./pages/Shell.jsx'), 'Shell');
 const Overview = page(() => import('./pages/Overview.jsx'), 'Overview');
@@ -41,6 +42,7 @@ export function App() {
                     <Route path="/practice" element={<Practice />} />
                     <Route path="/sign-in" element={<SignIn />} />
                     <Route path="/sign-up" element={<SignUp />} />
+                    <Route path="/sign-up/google" element={<GoogleSignUp />} />
                     <Route path="/reset" element={<Reset />} />
                     <Route element={<MembersOnly />}>
                       <Route path="/dashboard" element={<Shell />}>

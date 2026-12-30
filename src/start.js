@@ -2,6 +2,8 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createApi } from './api.js';
+import { createGoogle } from './google.js';
+import { createMailer } from './mailer.js';
 import { GeminiModel, OfflineModel } from './model.js';
 import { createPhoneLine } from './phone-line.js';
 import { createServer } from './server.js';
@@ -38,22 +40,31 @@ function openStore() {
 }
 
 const trustProxy = { 1: 'last', last: 'last', first: 'first' }[env.TRUST_PROXY] ?? false;
+const port = Number(env.PORT) || 3000;
+const mailer = env.BREVO_API_KEY && env.EMAIL_FROM ? createMailer({ apiKey: env.BREVO_API_KEY, from: env.EMAIL_FROM }) : null;
+const google =
+  env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? createGoogle({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, publicUrl: publicUrl || `http://localhost:${port}` })
+    : null;
 const api = createApi({
   store,
+  mailer,
+  google,
   trustProxy,
   secureCookies: env.NODE_ENV === 'production',
-  info: { phoneNumber: phoneReady ? env.TWILIO_PHONE_NUMBER || null : null, ai: !offline },
+  info: { phoneNumber: phoneReady ? env.TWILIO_PHONE_NUMBER || null : null, ai: !offline, google: Boolean(google) },
   log,
 });
 
 const site = createSite(path.join(root, 'dist'));
 const server = createServer({ api, store, createModel, phoneLine, site, trustProxy, log });
-const port = Number(env.PORT) || 3000;
 server.listen(port, async () => {
   console.log(`WitnessReady is running at http://localhost:${port}`);
   console.log(`  Website: ${site ? 'ready' : 'not built, run npm run build'}`);
   console.log(`  AI: ${offline ? 'built-in rules only' : 'Gemini'}`);
   console.log(`  Phone line: ${phoneReady ? `point your Twilio number at ${new URL('/voice', publicUrl)}` : 'off, needs TWILIO_AUTH_TOKEN and PUBLIC_URL'}`);
+  console.log(`  Email codes: ${mailer ? 'on' : 'off, needs BREVO_API_KEY and EMAIL_FROM'}`);
+  console.log(`  Google sign-in: ${google ? `on, returns to ${google.redirectUri}` : 'off, needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET'}`);
   console.log(`  Accounts: ${await accounts}`);
 });
 

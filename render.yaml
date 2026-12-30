@@ -20,3 +20,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # Optional: emailed sign-up codes and Google sign-in. Steps 4 and 5 in docs/deploy.md.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

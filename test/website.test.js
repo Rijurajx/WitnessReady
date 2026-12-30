@@ -45,7 +45,7 @@ async function setup(t, options = {}) {
       await once(ws, 'open');
       return { ws, next, say, quiet };
     };
-    return { call, practice, signUp: (email = 'sam@example.com') => call('POST', '/api/auth/sign-up', { name: 'Sam', email, password: PASSWORD }), cookie: () => cookie };
+    return { call, practice, signUp: (email = 'sam@example.com') => call('POST', '/api/auth/sign-up', { name: 'Sam', username: email.trim().split('@')[0], email, password: PASSWORD, confirm: PASSWORD }), cookie: () => cookie };
   };
   return { host, store, browser };
 }
@@ -63,25 +63,25 @@ test('sign up, sign out and sign in', async (t) => {
   assert.equal(created.status, 200);
   assert.match(created.recoveryCode, /^(\w{5}-){4}\w{5}$/);
   assert.match(created.set, /HttpOnly; SameSite=Lax/);
-  assert.deepEqual((await sam.call('GET', '/api/me')).user, { name: 'Sam', email: 'sam@example.com' });
+  assert.deepEqual((await sam.call('GET', '/api/me')).user, { name: 'Sam', username: 'sam', email: 'sam@example.com', emailVerified: false, google: false, hasPassword: true });
 
   const old = sam.cookie();
   await sam.call('POST', '/api/auth/sign-out');
   assert.equal((await sam.call('GET', '/api/me')).user, null);
   assert.equal((await browser().call('GET', '/api/me', null, { cookie: old })).user, null, 'the old cookie no longer works');
 
-  const wrong = await sam.call('POST', '/api/auth/sign-in', { email: 'sam@example.com', password: 'wrong password' });
-  const unknown = await sam.call('POST', '/api/auth/sign-in', { email: 'who@example.com', password: PASSWORD });
+  const wrong = await sam.call('POST', '/api/auth/sign-in', { login: 'sam@example.com', password: 'wrong password' });
+  const unknown = await sam.call('POST', '/api/auth/sign-in', { login: 'who@example.com', password: PASSWORD });
   assert.equal(wrong.status, 401);
   assert.equal(wrong.error, unknown.error, 'does not reveal which emails have accounts');
-  assert.equal((await sam.call('POST', '/api/auth/sign-in', { email: 'SAM@example.com', password: PASSWORD })).status, 200);
+  assert.equal((await sam.call('POST', '/api/auth/sign-in', { login: 'SAM@example.com', password: PASSWORD })).status, 200);
 });
 
 test('explains bad input field by field', async (t) => {
   const { browser } = await setup(t);
-  const bad = await browser().call('POST', '/api/auth/sign-up', { name: ' ', email: 'nope', password: 'short' });
+  const bad = await browser().call('POST', '/api/auth/sign-up', { name: ' ', username: 'a b', email: 'nope', password: 'short' });
   assert.equal(bad.status, 400);
-  assert.deepEqual(Object.keys(bad.fields).sort(), ['email', 'name', 'password']);
+  assert.deepEqual(Object.keys(bad.fields).sort(), ['confirm', 'email', 'name', 'password', 'username']);
   await browser().signUp();
   assert.equal((await browser().signUp()).status, 409);
 });
@@ -103,7 +103,7 @@ test('limits password guesses', async (t) => {
   const { browser } = await setup(t);
   await browser().signUp();
   const guesses = [];
-  for (let i = 0; i < 11; i += 1) guesses.push((await browser().call('POST', '/api/auth/sign-in', { email: 'sam@example.com', password: `guess ${i}` })).status);
+  for (let i = 0; i < 11; i += 1) guesses.push((await browser().call('POST', '/api/auth/sign-in', { login: 'sam@example.com', password: `guess ${i}` })).status);
   assert.deepEqual([guesses[9], guesses[10]], [401, 429]);
 });
 
@@ -123,7 +123,7 @@ test('changing a password and deleting an account need the current password', as
   const sam = browser();
   const phone = browser();
   await sam.signUp();
-  await phone.call('POST', '/api/auth/sign-in', { email: 'sam@example.com', password: PASSWORD });
+  await phone.call('POST', '/api/auth/sign-in', { login: 'sam@example.com', password: PASSWORD });
   assert.equal((await sam.call('POST', '/api/me/password', { current: 'wrong', password: 'another password' })).status, 403);
   assert.equal((await sam.call('POST', '/api/me/password', { current: PASSWORD, password: 'another password' })).status, 200);
   assert.ok((await sam.call('GET', '/api/me')).user, 'this device stays signed in');

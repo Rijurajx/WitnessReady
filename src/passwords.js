@@ -14,13 +14,16 @@ export async function hashPassword(password) {
 const nobody = hashPassword(randomBytes(16).toString('hex'));
 
 export async function checkPassword(password, stored) {
-  const [salt, key] = (stored ?? (await nobody)).split('.').map((part) => Buffer.from(part, 'base64url'));
+  const [salt, key] = (stored || (await nobody)).split('.').map((part) => Buffer.from(part, 'base64url'));
   const actual = await scrypt(password.normalize('NFKC'), salt, 32, COST);
   return timingSafeEqual(actual, key) && Boolean(stored);
 }
 
 /** For long random values only. Passwords need hashPassword. */
 export const digest = (value) => createHash('sha256').update(value).digest('base64url');
+
+/** Six digits for an email. Kept safe by a short life and few tries, not by its length. */
+export const newEmailCode = () => String(randomInt(1_000_000)).padStart(6, '0');
 
 export const newToken = () => randomBytes(32).toString('base64url');
 

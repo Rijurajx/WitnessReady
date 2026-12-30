@@ -21,7 +21,7 @@ export function Overview() {
   return (
     <div className="page">
       <title>Overview | WitnessReady</title>
-      <Rise as="h1">Hello, {user.name}</Rise>
+      <Rise as="h1">Hello, {user.name.split(' ')[0]}</Rise>
       {error && <LoadError error={error} retry={reload} />}
       {loading && <div className="widgets"><Skeleton height={380} radius={44} /><div><Skeleton height={182} radius={40} /><Skeleton height={182} radius={40} /></div></div>}
       {data && <Widgets sessions={data.sessions} />}
