@@ -28,7 +28,7 @@ const BODIES = {
   reset: z.object({ email, recoveryCode: z.string().min(1, 'Enter your recovery code.').max(60), password: newPassword }),
   rename: z.object({ name, username }),
   changePassword: z.object({ current: anyPassword, password: newPassword }),
-  firstPassword: z.object({ password: newPassword }),
+  changeEmail: z.object({ email, password: anyPassword }),
   deleteAccount: z.object({ password: anyPassword }),
   deleteGoogleAccount: z.object({ email }),
 };
@@ -109,9 +109,9 @@ export function createApi({ store, mailer = null, google = null, trustProxy = fa
     await logIn(res, id);
     return { user: publicUser(await store.userByEmail(details.email)), recoveryCode };
   };
-  const mailCode = async (to, code) => {
+  const mailCode = async (to, code, purpose) => {
     try {
-      await mailer.sendCode(to, code);
+      await mailer.sendCode(to, code, purpose);
     } catch (error) {
       log('email not sent', error.code ?? error.name);
       throw new Refusal(502, 'We couldn’t send the email just now. Please try again in a minute.');
@@ -123,6 +123,13 @@ export function createApi({ store, mailer = null, google = null, trustProxy = fa
     if (!signup?.google_id) throw new Refusal(410, 'That sign-up has expired. Continue with Google again.');
     return signup;
   };
+  const moveEmail = async (user, address, verified) => {
+    if (!(await store.changeEmail(user.id, address, verified))) throw new Refusal(409, EMAIL_TAKEN);
+    return { user: publicUser(await store.userByEmail(address)) };
+  };
+  const EMAIL_TAKEN = 'That email already has an account.';
+  const GOOGLE_EMAIL = 'Your email comes from Google, so it can’t be changed here.';
+  const WRONG_CODE = 'That code isn’t right. Check the newest email.';
   const STALE = 'That code has expired. Please sign up again.';
 
   const routes = {
@@ -152,7 +159,7 @@ export function createApi({ store, mailer = null, google = null, trustProxy = fa
       const signup = await store.signup(key);
       if (!signup?.code_hash) throw new Refusal(410, STALE);
       if (!(await store.trySignup(key, CODE.maxTries))) throw new Refusal(429, 'Too many wrong codes. Ask for a new one.');
-      if (signup.code_hash !== digest(token + code)) throw new Refusal(400, 'That code isn’t right.', { code: 'That code isn’t right. Check the newest email.' });
+      if (signup.code_hash !== digest(token + code)) throw new Refusal(400, WRONG_CODE, { code: WRONG_CODE });
       if (!(await store.removeSignup(key))) throw new Refusal(410, STALE);
       return open(res, { email: signup.email, username: signup.username, name: signup.name, passwordHash: signup.password_hash, emailVerified: true });
     },
@@ -267,14 +274,44 @@ export function createApi({ store, mailer = null, google = null, trustProxy = fa
     }),
 
     'POST /api/me/password': signedIn(async ({ req, res, user, body }) => {
-      const input = parse(user.password_hash ? BODIES.changePassword : BODIES.firstPassword, body);
+      if (!user.password_hash) throw new Refusal(403, 'You sign in with Google, so there is no password to change.');
+      const input = parse(BODIES.changePassword, body);
       guard(req, user.id);
-      if (user.password_hash && !(await checkPassword(input.current, user.password_hash))) {
+      if (!(await checkPassword(input.current, user.password_hash))) {
         throw new Refusal(403, 'Your current password is wrong.', { current: 'Your current password is wrong.' });
       }
       await store.setPassword(user.id, await hashPassword(input.password));
       await logIn(res, user.id);
-      return { user: publicUser({ ...user, password_hash: 'set' }) };
+      return {};
+    }),
+
+    // The address changes only once a code sent to the new one comes back.
+    'POST /api/me/email': signedIn(async ({ req, user, body }) => {
+      if (user.google_id || !user.password_hash) throw new Refusal(403, GOOGLE_EMAIL);
+      const input = parse(BODIES.changeEmail, body);
+      guard(req, user.id);
+      if (!(await checkPassword(input.password, user.password_hash))) throw new Refusal(403, 'That password is wrong.', { password: 'That password is wrong.' });
+      if (input.email === user.email) throw new Refusal(409, 'That is already your email.', { email: 'That is already your email.' });
+      if (await store.userByEmail(input.email)) throw new Refusal(409, EMAIL_TAKEN, { email: EMAIL_TAKEN });
+      if (!mailer) return moveEmail(user, input.email, false);
+
+      if (!codesPerEmail.allow(input.email)) throw new Refusal(429, 'We’ve sent several codes to that email. Try again in an hour.');
+      const [token, code] = [newToken(), newEmailCode()];
+      // Tied to this user, so nobody else can use the token, here or to sign up.
+      await store.addSignup({ tokenHash: digest(token + user.id), email: input.email, name: user.name, codeHash: digest(token + code), expiresAt: Date.now() + CODE.life });
+      await mailCode(input.email, code, 'changeEmail');
+      return { verify: { token, email: input.email } };
+    }),
+    'POST /api/me/email/verify': signedIn(async ({ user, body }) => {
+      if (user.google_id) throw new Refusal(403, GOOGLE_EMAIL);
+      const { token, code } = parse(BODIES.verify, body);
+      const key = digest(token + user.id);
+      const change = await store.signup(key);
+      if (!change) throw new Refusal(410, 'That code has expired. Please start again.');
+      if (!(await store.trySignup(key, CODE.maxTries))) throw new Refusal(429, 'Too many wrong codes. Please start again.');
+      if (change.code_hash !== digest(token + code)) throw new Refusal(400, WRONG_CODE, { code: WRONG_CODE });
+      if (!(await store.removeSignup(key))) throw new Refusal(410, 'That code has expired. Please start again.');
+      return moveEmail(user, change.email, true);
     }),
 
     'DELETE /api/me': signedIn(async ({ req, res, user, body }) => {

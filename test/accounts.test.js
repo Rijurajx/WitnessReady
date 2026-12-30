@@ -157,9 +157,8 @@ test('Google sign-up asks for a username, then signs in directly', async (t) => 
   assert.equal((await browser().withGoogle({ next: 'https://evil.example' })).location, '/dashboard');
   assert.equal((await browser().call('POST', '/api/auth/sign-in', { login: 'sam', password: 'anything' })).status, 401, 'no password to guess');
 
-  assert.equal((await sam.call('POST', '/api/me/password', { password: PASSWORD })).user.hasPassword, true);
-  assert.equal((await browser().call('POST', '/api/auth/sign-in', { login: 'sam', password: PASSWORD })).status, 200);
-  assert.equal((await sam.call('POST', '/api/me/password', { password: 'another password' })).status, 400, 'now the current one is needed');
+  assert.equal((await sam.call('POST', '/api/me/password', { current: 'x', password: PASSWORD })).status, 403, 'Google keeps the password');
+  assert.equal((await sam.call('POST', '/api/me/email', { email: 'new@example.com', password: PASSWORD })).status, 403, 'and the email');
 });
 
 test('a Google-only account is deleted by typing its email', async (t) => {
@@ -233,4 +232,33 @@ test('accounts made before usernames keep working', async (t) => {
   const reopened = new Store({ url: `file:${file}` });
   assert.equal((await reopened.userByUsername('oldie')).name, 'Same Name', 'opening it again changes nothing');
   reopened.close();
+});
+
+test('changing the email needs the password and a code sent to the new address', async (t) => {
+  const { browser, outbox, lastCode } = await setup(t);
+  const [sam, eve] = [browser(), browser()];
+  for (const [who, form] of [[sam, FORM], [eve, { ...FORM, username: 'eve', email: 'eve@example.com' }]]) {
+    const { verify } = await who.call('POST', '/api/auth/sign-up', form);
+    await who.call('POST', '/api/auth/sign-up/verify', { token: verify.token, code: lastCode() });
+  }
+  const ask = (email, password = PASSWORD) => sam.call('POST', '/api/me/email', { email, password });
+  assert.ok((await ask('new@example.com', 'wrong password')).fields.password);
+  assert.ok((await ask('eve@example.com')).fields.email);
+  assert.ok((await ask('sam@example.com')).fields.email);
+  assert.equal(outbox.length, 2, 'nothing was mailed for those');
+
+  const { verify } = await ask('New@Example.com');
+  const code = lastCode();
+  assert.deepEqual(outbox.at(-1).to, [{ email: 'new@example.com' }]);
+  assert.match(outbox.at(-1).htmlContent, /nothing will change/);
+  assert.equal((await sam.me()).email, 'sam@example.com', 'not yet');
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.ok((await sam.call('POST', '/api/me/email/verify', { token: verify.token, code: wrong })).fields.code);
+  assert.equal((await eve.call('POST', '/api/me/email/verify', { token: verify.token, code })).status, 410, 'not for another account');
+  assert.equal((await browser().call('POST', '/api/auth/sign-up/verify', { token: verify.token, code })).status, 410, 'not for a sign-up');
+  const { user } = await sam.call('POST', '/api/me/email/verify', { token: verify.token, code });
+  assert.equal(user.email, 'new@example.com');
+  assert.equal(user.emailVerified, true);
+  assert.equal((await browser().call('POST', '/api/auth/sign-in', { login: 'new@example.com', password: PASSWORD })).status, 200);
+  assert.equal((await browser().call('POST', '/api/auth/sign-in', { login: 'sam@example.com', password: PASSWORD })).status, 401);
 });

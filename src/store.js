@@ -139,6 +139,14 @@ export class Store {
     );
     return rowsAffected > 0;
   }
+  /** False if the email belongs to someone else. */
+  async changeEmail(userId, email, verified) {
+    const { rowsAffected } = await this.#run(
+      'UPDATE users SET email = ?, email_verified = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND id <> ?)',
+      email, Number(verified), userId, email, userId,
+    );
+    return rowsAffected > 0;
+  }
   /** Adds Google sign-in to an account whose email was already checked. */
   async linkGoogle(userId, googleId) {
     await this.#run('UPDATE users SET google_id = ? WHERE id = ?', googleId, userId);

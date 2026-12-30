@@ -32,6 +32,10 @@
 .is-numbered li { position: relative; padding-block: 14px; padding-left: 56px; counter-increment: step; }
 .is-numbered li::before { content: counter(step); position: absolute; left: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); font-weight: 500; }
 .farewell { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; }
+.fact-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; }
+.fact-line span { display: block; font-size: 16px; }
+.fact-line strong { display: block; margin-top: 4px; font-weight: 500; font-size: 18px; color: #fff; overflow-wrap: anywhere; }
+.google-card { align-content: start; justify-items: start; }
 .farewell p { margin-top: 6px; }
 form.panel.stack { align-content: start; grid-auto-rows: max-content; }
 .back { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }
