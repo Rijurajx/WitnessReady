@@ -18,6 +18,7 @@ const SECURITY_HEADERS = {
  */
 export function createServer({ api, store, createModel, phoneLine, site, trustProxy = false, log = () => {}, maxPractices = 20, practiceLimits }) {
   const practices = new Set();
+  const saving = new Set(); // practices that ended but are still being written to the database
   const starts = new RateLimit(20, 60 * 60_000); // per visitor
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 
@@ -40,6 +41,13 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     sockets.handleUpgrade(req, socket, head, (ws) => practice(ws, req));
   });
 
+  function finish(room) {
+    room.close();
+    practices.delete(room);
+    saving.add(room.saved);
+    room.saved.then(() => saving.delete(room.saved));
+  }
+
   function practice(ws, req) {
     ws.on('error', (error) => log('socket error', error.code ?? error.name));
     const send = (message) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(message));
@@ -50,14 +58,18 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     if (practices.size >= maxPractices) return turnAway('Every practice room is in use. Please try again in a few minutes.');
     if (!starts.allow(clientAddress(req, trustProxy))) return turnAway('You have started a lot of practices this hour. Please take a break and try again later.');
 
-    const user = api?.userFor(req);
+    // Looked up in the background, so a slow or broken database never delays a hearing.
+    const user = Promise.resolve(api?.userFor(req)).catch((error) => log('sign-in lookup failed', error.name));
     const room = new BrowserPractice({
       send: (message) => {
         send(message);
         if (message.type === 'ended') ws.close();
       },
       model: createModel(),
-      save: (summary) => (user ? store.addSession(user.id, summary) : null),
+      save: async (summary) => {
+        const found = await user;
+        return found ? store.addSession(found.id, summary) : null;
+      },
       log,
       limits: practiceLimits,
     });
@@ -72,18 +84,19 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
       }
     });
     ws.on('close', () => {
-      room.close();
-      practices.delete(room);
+      finish(room);
     });
     room.start();
   }
 
-  /** Ends every call and practice, then stops the server. */
-  server.shutDown = () => {
+  /** Ends every call and practice, saves them, then stops the server. */
+  server.shutDown = async () => {
     phoneLine?.close();
+    for (const room of [...practices]) finish(room);
     for (const ws of sockets.clients) ws.terminate();
     server.closeAllConnections();
-    return new Promise((done) => server.close(done));
+    await new Promise((done) => server.close(done));
+    await Promise.all(saving);
   };
   return server;
 }

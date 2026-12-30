@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createApi } from './api.js';
 import { GeminiModel, OfflineModel } from './model.js';
 import { createPhoneLine } from './phone-line.js';
@@ -15,16 +16,28 @@ const hasKey = Boolean(env.GEMINI_API_KEY || env.GOOGLE_API_KEY);
 const offline = process.argv.includes('--offline') || !hasKey;
 const createModel = () => (offline ? new OfflineModel() : new GeminiModel());
 
-const phoneReady = Boolean(env.TWILIO_AUTH_TOKEN && env.PUBLIC_URL);
+const publicUrl = env.PUBLIC_URL || env.RENDER_EXTERNAL_URL; // Render fills in its own address
+const phoneReady = Boolean(env.TWILIO_AUTH_TOKEN && publicUrl);
 const phoneLine = phoneReady
-  ? createPhoneLine({ authToken: env.TWILIO_AUTH_TOKEN, publicUrl: env.PUBLIC_URL, createModel, log })
+  ? createPhoneLine({ authToken: env.TWILIO_AUTH_TOKEN, publicUrl, createModel, log })
   : null;
 
-const databasePath = path.resolve(root, env.DATABASE_PATH || 'data/witnessready.db');
-mkdirSync(path.dirname(databasePath), { recursive: true });
-const store = new Store(databasePath);
+const store = openStore();
+// Without the database, hearings and phone calls still work. Only accounts and history wait for it.
+const accounts = store.ready().then(
+  () => (env.TURSO_DATABASE_URL ? 'ready, in Turso' : env.RENDER ? 'TEMPORARY, erased on restart. Set TURSO_DATABASE_URL' : 'ready, in a file on this computer'),
+  (error) => `not reachable (${error.code ?? error.name}), will retry`,
+);
+setInterval(() => store.touch().catch((error) => log('database check failed', error.code ?? error.name)), 12 * 60 * 60_000).unref();
 
-const trustProxy = env.TRUST_PROXY === '1';
+function openStore() {
+  if (env.TURSO_DATABASE_URL) return new Store({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  const file = path.resolve(root, env.DATABASE_PATH || 'data/witnessready.db');
+  mkdirSync(path.dirname(file), { recursive: true });
+  return new Store({ url: pathToFileURL(file).href });
+}
+
+const trustProxy = { 1: 'last', last: 'last', first: 'first' }[env.TRUST_PROXY] ?? false;
 const api = createApi({
   store,
   trustProxy,
@@ -36,11 +49,12 @@ const api = createApi({
 const site = createSite(path.join(root, 'dist'));
 const server = createServer({ api, store, createModel, phoneLine, site, trustProxy, log });
 const port = Number(env.PORT) || 3000;
-server.listen(port, () => {
+server.listen(port, async () => {
   console.log(`WitnessReady is running at http://localhost:${port}`);
   console.log(`  Website: ${site ? 'ready' : 'not built, run npm run build'}`);
   console.log(`  AI: ${offline ? 'built-in rules only' : 'Gemini'}`);
-  console.log(`  Phone line: ${phoneReady ? `point your Twilio number at ${new URL('/voice', env.PUBLIC_URL)}` : 'off, needs TWILIO_AUTH_TOKEN and PUBLIC_URL'}`);
+  console.log(`  Phone line: ${phoneReady ? `point your Twilio number at ${new URL('/voice', publicUrl)}` : 'off, needs TWILIO_AUTH_TOKEN and PUBLIC_URL'}`);
+  console.log(`  Accounts: ${await accounts}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

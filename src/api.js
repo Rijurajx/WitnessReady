@@ -42,17 +42,18 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
       .find((part) => part.startsWith(`${cookieName}=`))
       ?.slice(cookieName.length + 1);
 
-  const userFor = (req) => {
+  /** Who is signed in, or null. Visitors without a login cookie never touch the database. */
+  const userFor = async (req) => {
     const token = loginToken(req);
-    return token ? store.userByLogin(digest(token)) ?? null : null;
+    return token ? store.userByLogin(digest(token)) : null;
   };
 
   const cookie = (value, maxAge) =>
     `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
 
-  const logIn = (res, userId) => {
+  const logIn = async (res, userId) => {
     const token = newToken();
-    store.addLogin(userId, digest(token), Date.now() + LOGIN_DAYS * 24 * 60 * MINUTE);
+    await store.addLogin(userId, digest(token), Date.now() + LOGIN_DAYS * 24 * 60 * MINUTE);
     res.setHeader('set-cookie', cookie(token, LOGIN_DAYS * 24 * 60 * 60));
   };
 
@@ -63,37 +64,46 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
     }
   };
 
+  const signedIn = (route) => async (context) => {
+    const user = await userFor(context.req);
+    if (!user) throw new Refusal(401, 'Please sign in.');
+    return route({ ...context, user });
+  };
+
   const routes = {
     'GET /api/info': () => info,
-    'GET /api/me': ({ user }) => ({ user: user && publicUser(user) }),
+    'GET /api/me': async ({ req }) => {
+      const user = await userFor(req);
+      return { user: user && publicUser(user) };
+    },
 
     'POST /api/auth/sign-up': async ({ req, res, body }) => {
       const input = parse(BODIES.signUp, body);
       if (!signUps.allow(clientAddress(req, trustProxy))) throw new Refusal(429, 'Too many new accounts from here. Try again in an hour.');
       const recoveryCode = newRecoveryCode();
-      const id = store.addUser({
+      const id = await store.addUser({
         email: input.email,
         name: input.name,
         passwordHash: await hashPassword(input.password),
         recoveryHash: recoveryDigest(recoveryCode),
       });
       if (!id) throw new Refusal(409, 'That email already has an account.', { email: 'That email already has an account. Sign in instead.' });
-      logIn(res, id);
+      await logIn(res, id);
       return { user: { name: input.name, email: input.email }, recoveryCode };
     },
 
     'POST /api/auth/sign-in': async ({ req, res, body }) => {
       const input = parse(BODIES.signIn, body);
       guard(req, input.email);
-      const found = store.userByEmail(input.email);
+      const found = await store.userByEmail(input.email);
       if (!(await checkPassword(input.password, found?.password_hash))) throw new Refusal(401, "That email and password don't match.");
-      logIn(res, found.id);
+      await logIn(res, found.id);
       return { user: publicUser(found) };
     },
 
-    'POST /api/auth/sign-out': ({ req, res }) => {
+    'POST /api/auth/sign-out': async ({ req, res }) => {
       const token = loginToken(req);
-      if (token) store.removeLogin(digest(token));
+      if (token) await store.removeLogin(digest(token));
       res.setHeader('set-cookie', cookie('', 0));
       return {};
     },
@@ -101,22 +111,25 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
     'POST /api/auth/reset': async ({ req, res, body }) => {
       const input = parse(BODIES.reset, body);
       guard(req, input.email);
-      const found = store.userByEmail(input.email);
+      const found = await store.userByEmail(input.email);
       const passwordHash = await hashPassword(input.password);
       const recoveryCode = newRecoveryCode();
       // The code works once. Using it hands out a new one.
-      if (!found || !store.replaceRecovery(found.id, recoveryDigest(input.recoveryCode), recoveryDigest(recoveryCode))) {
-        throw new Refusal(401, "That email and recovery code don't match.");
-      }
-      store.setPassword(found.id, passwordHash);
-      store.removeLogins(found.id);
-      logIn(res, found.id);
+      const done =
+        found &&
+        (await store.resetPassword(found.id, {
+          oldRecoveryHash: recoveryDigest(input.recoveryCode),
+          recoveryHash: recoveryDigest(recoveryCode),
+          passwordHash,
+        }));
+      if (!done) throw new Refusal(401, "That email and recovery code don't match.");
+      await logIn(res, found.id);
       return { user: publicUser(found), recoveryCode };
     },
 
-    'PATCH /api/me': signedIn(({ user, body }) => {
+    'PATCH /api/me': signedIn(async ({ user, body }) => {
       const input = parse(BODIES.rename, body);
-      store.rename(user.id, input.name);
+      await store.rename(user.id, input.name);
       return { user: publicUser({ ...user, name: input.name }) };
     }),
 
@@ -126,9 +139,8 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
       if (!(await checkPassword(input.current, user.password_hash))) {
         throw new Refusal(403, 'Your current password is wrong.', { current: 'Your current password is wrong.' });
       }
-      store.setPassword(user.id, await hashPassword(input.password));
-      store.removeLogins(user.id);
-      logIn(res, user.id);
+      await store.setPassword(user.id, await hashPassword(input.password));
+      await logIn(res, user.id);
       return {};
     }),
 
@@ -138,19 +150,19 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
       if (!(await checkPassword(input.password, user.password_hash))) {
         throw new Refusal(403, 'That password is wrong.', { password: 'That password is wrong.' });
       }
-      store.deleteUser(user.id);
+      await store.deleteUser(user.id);
       res.setHeader('set-cookie', cookie('', 0));
       return {};
     }),
 
-    'GET /api/sessions': signedIn(({ user }) => ({ sessions: store.sessions(user.id) })),
-    'GET /api/sessions/:id': signedIn(({ user, id }) => {
-      const session = store.session(user.id, id);
+    'GET /api/sessions': signedIn(async ({ user }) => ({ sessions: await store.sessions(user.id) })),
+    'GET /api/sessions/:id': signedIn(async ({ user, id }) => {
+      const session = await store.session(user.id, id);
       if (!session) throw new Refusal(404, 'That practice was not found.');
       return { session };
     }),
-    'DELETE /api/sessions/:id': signedIn(({ user, id }) => {
-      if (!store.deleteSession(user.id, id)) throw new Refusal(404, 'That practice was not found.');
+    'DELETE /api/sessions/:id': signedIn(async ({ user, id }) => {
+      if (!(await store.deleteSession(user.id, id))) throw new Refusal(404, 'That practice was not found.');
       return {};
     }),
   };
@@ -166,7 +178,7 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
       const changes = req.method !== 'GET';
       if (changes && !sameOrigin(req)) throw new Refusal(403, 'This request came from another site.');
       const body = changes ? await readJson(req) : {};
-      send(200, await route({ req, res, body, id, user: userFor(req) }));
+      send(200, await route({ req, res, body, id }));
     } catch (error) {
       if (error instanceof Refusal) return send(error.status, { error: error.message, fields: error.fields });
       log('api error', error.name);
@@ -175,13 +187,6 @@ export function createApi({ store, trustProxy = false, secureCookies = true, inf
   }
 
   return { handle, userFor };
-}
-
-function signedIn(route) {
-  return (context) => {
-    if (!context.user) throw new Refusal(401, 'Please sign in.');
-    return route(context);
-  };
 }
 
 const publicUser = ({ name, email }) => ({ name, email });

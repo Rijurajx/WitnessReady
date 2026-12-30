@@ -39,7 +39,9 @@ Calls end after 10 minutes, after repeated silence, or when the caller says stop
 
 ## Host it
 
-One Node process serves everything. Set `NODE_ENV=production`, and `TRUST_PROXY=1` if the host puts a proxy in front. Accounts and history live in one SQLite file (`DATABASE_PATH`). Hosts without a permanent disk will erase it on each restart; guest practice and phone calls still work.
+[docs/deploy.md](docs/deploy.md) has the steps for free hosting on Render, with accounts in a Turso database. `render.yaml` holds the settings.
+
+Anywhere else, one Node process serves everything. Set `NODE_ENV=production`, and `TRUST_PROXY=last` if one ordinary proxy sits in front. Accounts and history go to `TURSO_DATABASE_URL` if it is set, and otherwise to one SQLite file (`DATABASE_PATH`). If the database is unreachable, guest practice and phone calls still work.
 
 ## How it fits together
 
@@ -47,7 +49,7 @@ One Node process serves everything. Set `NODE_ENV=production`, and `TRUST_PROXY=
 Phone    -> Twilio Conversation Relay -> phone-line.js -> phone.js ------------+
                                                                                +-> hearing.js -> guards.js
 Browser  -> WebSocket /api/practice   -> server.js     -> browser-practice.js -+        |
-         -> JSON /api                 -> api.js -> store.js (SQLite)              instant.js, model.js (Gemini)
+         -> JSON /api                 -> api.js -> store.js (SQLite or Turso)              instant.js, model.js (Gemini)
 ```
 
 Both channels run the same `Hearing`, so the safety rules apply everywhere.

@@ -1,0 +1,22 @@
+# Render reads this file to set up the server. Steps: docs/deploy.md
+services:
+  - type: web
+    name: witnessready
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node src/start.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: first
+      # Render asks for these when you create the service. They are never stored in this repo.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

@@ -17,7 +17,7 @@ export function usePractice() {
   const [micProblem, setMicProblem] = useState('');
 
   // The call runs outside React’s render cycle, so its live values sit in one ref.
-  const live = useRef({ socket: null, run: 0, speech: null, stopMic: null, timer: 0, stage: 'consent', phase: 'lobby', sound: true, mic: false, summary: null }).current;
+  const live = useRef({ socket: null, run: 0, speech: null, stopMic: null, timer: 0, stage: 'consent', phase: 'lobby', sound: true, mic: false, summary: null, finished: false }).current;
 
   const patch = useCallback((change) => {
     if (change.phase) live.phase = change.phase;
@@ -89,7 +89,10 @@ export function usePractice() {
       if (live.run !== run) return;
     }
     if (live.summary) return patch({ phase: 'ended', summary: live.summary, lines: [], current: null });
-    if (stage === 'done') return; // the summary is about to arrive
+    if (stage === 'done') {
+      live.finished = true; // the summary is on its way
+      return patch({ phase: 'waiting', current: null });
+    }
     if (stage === 'employer_testimony') {
       patch({ phase: 'pause' });
       live.timer = setTimeout(() => {
@@ -106,6 +109,7 @@ export function usePractice() {
     hush();
     live.socket?.close();
     live.summary = null;
+    live.finished = false;
     setDraft('');
     setState({ ...NOTHING, phase: 'connecting' });
     live.phase = 'connecting';
@@ -123,6 +127,7 @@ export function usePractice() {
         perform(message.lines, message.stage);
       } else if (message.type === 'ended') {
         live.summary = message.summary;
+        if (live.finished) patch({ phase: 'ended', summary: live.summary, lines: [], current: null });
       }
     };
     socket.onclose = () => {

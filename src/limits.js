@@ -22,8 +22,12 @@ export class RateLimit {
   }
 }
 
-/** The visitor's address. Proxy headers count only when we run behind a proxy we trust. */
+/**
+ * The visitor's address. Proxy headers count only when we run behind a proxy we trust.
+ * `trustProxy` says which address in the list is the visitor's: 'last' for one ordinary proxy, 'first' on Render.
+ * Visitors can fake the first one, so 'first' only slows honest traffic down. Password guesses are also limited per account.
+ */
 export function clientAddress(req, trustProxy) {
   const forwarded = trustProxy && req.headers['x-forwarded-for'];
-  return forwarded ? forwarded.split(',').at(-1).trim() : req.socket.remoteAddress ?? 'unknown';
+  return forwarded ? forwarded.split(',').at(trustProxy === 'first' ? 0 : -1).trim() : req.socket.remoteAddress ?? 'unknown';
 }

@@ -6,8 +6,8 @@ const DATA = [
   ['What you say or type', 'In server memory until the practice ends', 'Never saved by WitnessReady'],
   ['Text sent to Google Gemini', "Your answers and your question, to pick a follow-up, choose the witness’s reply or draft feedback", 'We ask Gemini not to store it in its history. On the free tier, Google may still use it to improve its products'],
   ['Your microphone', 'Your browser turns speech into text, and may use its own online service', "Depends on your browser. WitnessReady’s server only receives text"],
-  ['Account details', 'Name, email, and a scrambled version of your password', 'Until you delete your account'],
-  ['Practice history', 'Date, length, parts reached, and how often you spoke over the witness', 'Until you delete it. Guests have none'],
+  ['Account details', 'Our online database, run by Turso: name, email, and a scrambled version of your password', 'Until you delete your account'],
+  ['Practice history', 'The same database: date, length, parts reached, and how often you spoke over the witness', 'Until you delete it. Guests have none'],
 ];
 
 const RULES = [

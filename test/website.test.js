@@ -162,7 +162,7 @@ test('a finished practice is saved without the caller\'s words', async (t) => {
   assert.equal((await eve.call('GET', `/api/sessions/${summary.id}`)).status, 404, 'other people cannot open it');
   assert.equal((await eve.call('DELETE', `/api/sessions/${summary.id}`)).status, 404);
   assert.equal((await sam.call('DELETE', `/api/sessions/${summary.id}`)).status, 200);
-  assert.equal(store.sessions('nobody').length, 0);
+  assert.equal((await store.sessions('nobody')).length, 0);
 });
 
 test('staying quiet lets the employer finish, and guests are not saved', async (t) => {

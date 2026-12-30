@@ -17,8 +17,11 @@ export const LIMITS = {
  * Page gets:   { type: 'lines', stage, lines } and finally { type: 'ended', summary }
  */
 export class BrowserPractice {
+  /** Resolves once the practice is saved. */
+  saved = Promise.resolve();
   #send;
   #save;
+  #log;
   #hearing;
   #model;
   #limits;
@@ -33,10 +36,11 @@ export class BrowserPractice {
   #maxTimer;
   #idleTimer;
 
-  /** `save(summary)` stores the practice and returns its id, or null for guests. It never receives the caller's words. */
-  constructor({ send, model, save = () => null, log = () => {}, limits = {} }) {
+  /** `save(summary)` stores the practice and resolves to its id, or null for guests. It never receives the caller's words. */
+  constructor({ send, model, save = async () => null, log = () => {}, limits = {} }) {
     this.#send = send;
     this.#save = save;
+    this.#log = log;
     this.#model = model;
     this.#limits = { ...LIMITS, ...limits };
     this.#hearing = new Hearing({
@@ -121,7 +125,17 @@ export class BrowserPractice {
       retried: this.#reached.has('retry_answer'),
       stages: this.#stages,
     };
-    const id = this.#reached.has(HEARING_BEGINS) ? this.#save(summary) : null;
+    this.saved = this.#finish(summary);
+  }
+
+  /** A database problem loses the history entry, never the ending the caller sees. */
+  async #finish(summary) {
+    let id = null;
+    try {
+      if (this.#reached.has(HEARING_BEGINS)) id = await this.#save(summary);
+    } catch (error) {
+      this.#log('practice not saved', error.name);
+    }
     this.#send({ type: 'ended', summary: { ...summary, id } });
   }
 }
