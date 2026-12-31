@@ -7,7 +7,7 @@ const MAX_BODY = 20_000;
 // Words the speech recognition should expect.
 const HINTS = [
   ...CASES.flatMap(({ player, employer, choice }) => [choice.say, player.first, employer.name]),
-  'Lakeside Grocery', 'Bluebird Laundry', 'Northline Parcel', 'Dana', 'holiday schedule', 'evening shifts', 'handbook', 'written warning', 'verbal warning', 'swear', 'affirm',
+  'my case', 'Ms. Morgan', 'Mr. Morgan', 'Lakeside Grocery', 'Bluebird Laundry', 'Northline Parcel', 'Dana', 'holiday schedule', 'evening shifts', 'handbook', 'written warning', 'verbal warning', 'swear', 'affirm',
 ].join(',');
 
 /** The instructions Twilio follows when a call arrives. */
@@ -24,6 +24,8 @@ function callInstructions(socketUrl) {
     turnDetection: true,
     turnMinSilence: 800, // people pause while giving testimony
     speechTimeout: 3000,
+    dtmfDetection: true, // for the code of a case written on the website
+    reportInputDuringAgentSpeech: 'dtmf',
     hints: HINTS,
     events: 'speaker-events',
   });
@@ -34,7 +36,7 @@ function callInstructions(socketUrl) {
  * Answers Twilio: the /voice webhook and the /call socket.
  * `publicUrl` is the https address Twilio calls, for example https://example.ngrok.app
  */
-export function createPhoneLine({ authToken, publicUrl, createModel, log = () => {}, timing, maxCalls = 5 }) {
+export function createPhoneLine({ authToken, publicUrl, createModel, findCase, log = () => {}, timing, maxCalls = 5 }) {
   if (!authToken) throw new Error('TWILIO_AUTH_TOKEN is required');
   const base = new URL(publicUrl);
   if (base.protocol !== 'https:') throw new Error('PUBLIC_URL must start with https://');
@@ -83,6 +85,7 @@ export function createPhoneLine({ authToken, publicUrl, createModel, log = () =>
     const call = new PhoneCall({
       send: (message) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(message)),
       model: createModel(),
+      findCase,
       log,
       timing,
     });

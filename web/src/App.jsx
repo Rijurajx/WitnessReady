@@ -23,6 +23,7 @@ const HistoryDetail = page(() => import('./pages/HistoryDetail.jsx'), 'HistoryDe
 const CaseFile = page(() => import('./pages/CaseFile.jsx'), 'CaseFile');
 const PhoneLine = page(() => import('./pages/PhoneLine.jsx'), 'PhoneLine');
 const Settings = page(() => import('./pages/Settings.jsx'), 'Settings');
+const Create = page(() => import('./pages/Create.jsx'), 'Create');
 const NotFound = page(() => import('./pages/NotFound.jsx'), 'NotFound');
 
 export function App() {
@@ -40,6 +41,7 @@ export function App() {
                     <Route path="/" element={<Landing />} />
                     <Route path="/safety" element={<Safety />} />
                     <Route path="/practice" element={<Practice />} />
+                    <Route path="/create" element={<Create />} />
                     <Route path="/sign-in" element={<SignIn />} />
                     <Route path="/sign-up" element={<SignUp />} />
                     <Route path="/sign-up/google" element={<GoogleSignUp />} />

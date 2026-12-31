@@ -17,6 +17,7 @@
     "test": "node --test --test-timeout=20000",
     "phone:simulate": "node --env-file-if-exists=.env scripts/simulate-call.js",
     "check:database": "node --env-file-if-exists=.env scripts/check-database.js",
+    "check:drafts": "node --env-file-if-exists=.env scripts/check-drafts.js",
     "check:model": "node --env-file-if-exists=.env scripts/check-model.js"
   },
   "dependencies": {

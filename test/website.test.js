@@ -11,7 +11,7 @@ const PASSWORD = 'correct horse battery';
 
 async function setup(t, options = {}) {
   const store = new Store();
-  const api = createApi({ store, secureCookies: false, info: { phoneNumber: null, ai: false } });
+  const api = createApi({ store, createModel: () => new OfflineModel(), secureCookies: false, info: { phoneNumber: null, ai: false } });
   const server = createServer({ api, store, createModel: () => new OfflineModel(), ...options });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -225,4 +225,40 @@ test('ignores malformed practice messages', async (t) => {
   await room.next();
   for (const junk of ['not json', 'null', '{"type":"say","text":5}', '{"type":"quiet"}']) room.ws.send(junk);
   assert.equal((await room.say('yes')).stage, 'briefing');
+});
+
+const OWN = { real: true, ended: 'quit', role: 'manager', voice: 'woman', facts: [{ date: 'May 3', text: 'You asked for a mask.' }], claims: ['The worker never asked.'], answers: {} };
+
+test('a visitor can draft, save, practice and delete their own case', async (t) => {
+  const { browser, store } = await setup(t);
+  const guest = browser();
+  const draft = await guest.call('POST', '/api/cases/draft', { real: true, ended: 'quit', role: 'manager', voice: 'woman', happened: 'I asked for a mask on May 3.', employerSays: 'She says I never asked.' });
+  assert.equal(draft.status, 200);
+  assert.equal(draft.claims[0].text, 'The worker never asked.');
+
+  const saved = await guest.call('POST', '/api/cases', OWN);
+  assert.match(saved.code, /^\d{6}$/);
+  assert.equal((await guest.call('POST', '/api/cases/open', { token: saved.token })).draft.claims[0], 'The worker never asked.');
+  assert.equal((await guest.call('POST', '/api/cases/open', { token: saved.code })).status, 404, 'the short code does not open it on the website');
+
+  const room = await guest.practice({}, '?case=own');
+  room.ws.send(JSON.stringify({ type: 'open', token: saved.token }));
+  assert.match((await room.next()).lines[0].text, /the case you wrote/);
+  assert.match((await room.say('yes')).lines[0].text, /May 3\. You asked for a mask/);
+  await room.say('stop');
+  assert.equal((await room.next()).summary.caseId, 'own');
+
+  await guest.call('DELETE', '/api/cases', { token: saved.token });
+  assert.equal(await store.ownCaseByCode(saved.code), null);
+  const gone = await guest.practice({}, '?case=own');
+  gone.ws.send(JSON.stringify({ token: saved.token }));
+  assert.equal((await gone.next()).type, 'refused');
+});
+
+test('bad cases are explained field by field', async (t) => {
+  const { browser } = await setup(t);
+  const bad = await browser().call('POST', '/api/cases', { ...OWN, facts: [], claims: ['Call 312-555-0142'] });
+  assert.equal(bad.status, 400);
+  assert.match(bad.fields.claims, /phone number/);
+  assert.ok(bad.fields.facts);
 });

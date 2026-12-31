@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import WebSocket from 'ws';
+import { buildOwnCase } from '../src/cases/own.js';
 import { OfflineModel } from '../src/model.js';
 import { VOICES } from '../src/phone.js';
 import { createPhoneLine } from '../src/phone-line.js';
@@ -113,6 +114,26 @@ test('callers can choose another case, and its witness has a different voice', a
   }
   assert.equal((await call.hears(/wait to see if your hours/)).speaker, 'employer');
   assert.equal(call.employerVoice, VOICES.man);
+  assert.deepEqual(call.errors, []);
+});
+
+test('a caller can enter the code of their own case on the keypad', async (t) => {
+  const asked = [];
+  const own = buildOwnCase({ real: true, ended: 'quit', role: 'manager', voice: 'man', facts: [{ date: 'May 3', text: 'You asked for a mask.' }], claims: ['The worker never asked.'], answers: {} });
+  const { dial } = await setup(t, { findCase: async (code) => (asked.push(code), code === '012345' ? own : null) });
+  const call = await dial();
+  const press = (keys) => { for (const digit of keys) call.send({ type: 'dtmf', digit }); };
+  await call.hears(/begin/);
+  press('99'); // too early, so ignored
+  call.say('yes');
+  await call.hears(/say my case/);
+  call.say('My case.');
+  await call.hears(/six-digit code/);
+  press('77*999999');
+  await call.hears(/could not find/);
+  press('012345');
+  await call.hears(/May 3\. You asked for a mask/);
+  assert.deepEqual(asked, ['999999', '012345']);
   assert.deepEqual(call.errors, []);
 });
 

@@ -4,7 +4,7 @@ Practice an Illinois unemployment appeal hearing out loud: answer a simulated re
 
 **Status:** the website and browser practice work. The phone line is built and tested with simulated calls, but has not taken a real call yet.
 
-This is a practice tool, not legal advice. It is not affiliated with any state agency. It runs **three fictional cases only** and has not been reviewed by a lawyer. Do not enter real personal details.
+This is a practice tool, not legal advice. It is not affiliated with any state agency. It comes with **three fictional cases**, and people can write their own. No lawyer has reviewed it. Do not enter real personal details.
 
 ## Run it
 
@@ -54,13 +54,21 @@ Browser  -> WebSocket /api/practice   -> server.js     -> browser-practice.js -+
 
 Both channels run the same `Hearing`, so the safety rules apply everywhere.
 
+## Cases people write
+
+Someone describes what happened and what the employer says. A draft puts that into facts and employer lines, and the person edits and approves every line. The case is saved for 48 hours under a random key, with a six-digit code for the phone line, and is not linked to an account.
+
+- A case marked as real never reaches Gemini, in drafting or in the hearing. Google's terms say not to send personal information to the free tier.
+- Each line Gemini drafts must quote the description and add no date or number. Employer lines may quote only what the person says the employer says.
+- Text that looks like an ID number, phone number or email address is refused.
+
 ## Safety rules enforced in code
 
 - The employer can only say pre-written lines. Built-in rules pick the answer to common questions instantly. Gemini picks for unusual ones. Neither writes new lines.
 - Every employer line needs a source label, or it is blocked.
 - Referee follow-ups cannot add dates, times or numbers nobody mentioned.
 - Feedback must quote the caller word for word. Checks also block common legal-advice and prediction wording, but they cannot catch every phrasing.
-- The server keeps the transcript in memory only and clears it when the session ends. The database has no column for anything a caller said. Logs contain event names only.
+- The server keeps the transcript in memory only and clears it when the session ends. The database has no column for anything a caller said. It holds a case someone wrote only until that case expires or is deleted. Logs contain event names only.
 
 ## Accounts
 
@@ -71,6 +79,7 @@ Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, a
 | Path | Job |
 |---|---|
 | `src/cases` | The fictional cases and every line an employer can say |
+| `src/drafting.js` | Turning a description into a draft case, and checking it |
 | `src/hearing.js`, `src/guards.js` | Hearing stages and safety checks |
 | `src/instant.js`, `src/model.js` | Instant answers, Gemini calls and the offline stand-in |
 | `src/phone-line.js`, `src/phone.js` | Twilio's webhook and socket; one phone call |

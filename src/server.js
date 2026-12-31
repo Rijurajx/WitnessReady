@@ -2,8 +2,10 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { sameOrigin } from './api.js';
 import { BrowserPractice } from './browser-practice.js';
+import { buildOwnCase } from './cases/own.js';
 import { caseById, latenessCase } from './cases/index.js';
 import { RateLimit, clientAddress } from './limits.js';
+import { digest } from './passwords.js';
 
 const SECURITY_HEADERS = {
   'content-security-policy':
@@ -38,10 +40,11 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     const refuse = (status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
     if (req.url === '/call' && phoneLine) return phoneLine.upgrade(req, socket, head, refuse);
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+    const own = searchParams.get('case') === 'own'; // the page then sends its token as the first message
     const caseFile = searchParams.has('case') ? caseById(searchParams.get('case')) : latenessCase;
-    if (pathname !== '/api/practice' || !caseFile || !createModel) return refuse('404 Not Found');
+    if (pathname !== '/api/practice' || !(own ? store : caseFile) || !createModel) return refuse('404 Not Found');
     if (!sameOrigin(req)) return refuse('403 Forbidden');
-    sockets.handleUpgrade(req, socket, head, (ws) => practice(ws, req, caseFile));
+    sockets.handleUpgrade(req, socket, head, (ws) => (own ? openOwn(ws, req) : practice(ws, req, caseFile)));
   });
 
   function finish(room) {
@@ -51,7 +54,28 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     room.saved.then(() => saving.delete(room.saved));
   }
 
+  /** Waits for the token of a case someone wrote, then starts the practice. */
+  function openOwn(ws, req) {
+    const tooSlow = setTimeout(() => ws.close(), 10_000);
+    ws.on('close', () => clearTimeout(tooSlow));
+    ws.on('error', () => {});
+    ws.once('message', async (data) => {
+      clearTimeout(tooSlow);
+      let reason = 'That case has expired or was deleted. You can write it again, or choose a made-up one.';
+      try {
+        const found = await store.ownCase(digest(String(JSON.parse(data).token)));
+        if (found) return practice(ws, req, buildOwnCase(found.draft));
+      } catch (error) {
+        log('saved case failed', error.name);
+        reason = 'We can’t open your case right now. Please try again in a minute.';
+      }
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'refused', reason }));
+      ws.close();
+    });
+  }
+
   function practice(ws, req, caseFile) {
+    if (ws.readyState !== ws.OPEN) return;
     ws.on('error', (error) => log('socket error', error.code ?? error.name));
     const send = (message) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(message));
     const turnAway = (reason) => {

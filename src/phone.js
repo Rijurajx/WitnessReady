@@ -33,14 +33,16 @@ export class PhoneCall {
   #latestEnd = 0;
   #closed = false;
   #model;
+  #keys = ''; // digits pressed so far
 
   /** `log` receives event names only, never the caller's words. */
-  constructor({ send, model, log = () => {}, timing = {} }) {
+  constructor({ send, model, findCase, log = () => {}, timing = {} }) {
     this.#send = send;
     this.#model = model;
     this.#log = log;
     this.#timing = { ...TIMING, ...timing };
     this.#hearing = new Hearing({
+      findCase,
       model,
       onFallback: (what, error) => log('fallback', what, error.status ?? error.name),
     });
@@ -62,8 +64,12 @@ export class PhoneCall {
       case 'prompt':
         if (message.last !== false && message.voicePrompt?.trim()) {
           this.#silences = 0;
+          this.#keys = '';
           await this.#hear(message.voicePrompt);
         }
+        break;
+      case 'dtmf':
+        await this.#press(message.digit);
         break;
       case 'interrupt':
         this.#earliestEnd = this.#latestEnd = 0;
@@ -84,6 +90,17 @@ export class PhoneCall {
     clearTimeout(this.#timer);
     clearTimeout(this.#maxTimer);
     this.#hearing.clear();
+  }
+
+  /** Keys only matter when a case code is wanted. The star key starts over. */
+  async #press(digit) {
+    if (!['choose', 'code'].includes(this.#hearing.stage)) return;
+    this.#silences = 0;
+    this.#keys = digit === '*' ? '' : this.#keys + String(digit).replace(/\D/g, '');
+    if (this.#keys.length < 6) return this.#wait();
+    const code = this.#keys;
+    this.#keys = '';
+    await this.#hear(code);
   }
 
   async #hear(text) {

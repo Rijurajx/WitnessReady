@@ -147,3 +147,14 @@ test('visitors get their own rate limit behind a proxy', () => {
   assert.equal(clientAddress(req, 'last'), '10.0.0.5');
   assert.equal(clientAddress(req, false), '10.0.0.9');
 });
+
+test('written cases expire', async (t) => {
+  const store = new Store();
+  t.after(() => store.close());
+  assert.ok(await store.addOwnCase('t1', '000001', { a: 1 }, Date.now() + 60_000));
+  assert.equal(await store.addOwnCase('t2', '000001', { a: 2 }, Date.now() + 60_000), false, 'codes are unique');
+  assert.deepEqual((await store.ownCaseByCode('000001')).draft, { a: 1 });
+  await store.addOwnCase('t3', '000003', {}, Date.now() - 1);
+  assert.equal(await store.ownCase('t3'), null);
+  assert.equal(await store.ownCaseByCode('000003'), null);
+});

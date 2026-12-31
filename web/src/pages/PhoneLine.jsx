@@ -9,7 +9,7 @@ const pretty = (number) => number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2
 
 const CALL = [
   ['The guide picks up', 'It tells you it is an AI and asks if you want to begin. Say yes.'],
-  ['You choose a case', 'Say “lateness”, “hours” or “phone”. The guide reads you the facts, and “repeat” plays them again.'],
+  ['You choose a case', 'Say “lateness”, “hours” or “phone”. For one you wrote, say “my case” and enter its code. “Repeat” plays the facts again.'],
   ['The hearing starts', 'You answer the referee, take a question from the employer, then hear their side and respond.'],
   ['You get feedback', 'The guide tells you how you came across, and you can try once more.'],
   ['Leave whenever you like', 'Say “stop” or just hang up.'],

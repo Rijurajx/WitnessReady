@@ -1,13 +1,14 @@
 import { ArrowUp, FolderOpen, LogOut, MessagesSquare, Mic, MicOff, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { CasePicker, Facts } from '../components/CasePicker.jsx';
+import { CasePicker, Facts, OwnInvite } from '../components/CasePicker.jsx';
 import { Dialog } from '../components/Dialog.jsx';
 import { Dots } from '../components/Loader.jsx';
 import { Voice } from '../components/Voice.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Button, Glass, Logo, Speaker } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
+import { OwnTools } from '../components/OwnTools.jsx';
 import { useCase } from '../lib/case.js';
 import { clock } from '../lib/format.js';
 import { STAGES, castFor } from '../lib/people.js';
@@ -17,46 +18,51 @@ import { canListen } from '../lib/speech.js';
 
 export function Practice() {
   const practice = usePractice();
-  const [caseFile, choose] = useCase();
+  const { id, own, caseFile, choose } = useCase();
+  const start = () => practice.start(caseFile, own.token);
   const { phase } = practice;
   const view = phase === 'lobby' || phase === 'ended' || phase === 'failed' ? phase : 'live';
   return (
     <div className="room">
       <title>Practice room | WitnessReady</title>
       {/* Views switch without a fade: fading a parent would turn off the frosted glass inside it. */}
-      {view === 'lobby' && <Lobby practice={practice} caseFile={caseFile} choose={choose} />}
+      {view === 'lobby' && <Lobby practice={practice} start={start} id={id} own={own} caseFile={caseFile} choose={choose} />}
       {view === 'live' && <Live practice={practice} caseFile={caseFile} />}
-      {view === 'ended' && <Ended practice={practice} caseFile={caseFile} />}
-      {view === 'failed' && <Failed practice={practice} caseFile={caseFile} />}
+      {view === 'ended' && <Ended practice={practice} start={start} />}
+      {view === 'failed' && <Failed practice={practice} start={start} />}
     </div>
   );
 }
 
-function Lobby({ practice, caseFile, choose }) {
+function Lobby({ practice, start, id, own, caseFile, choose }) {
   useScene('caller', true);
   const { user } = useAccount();
   const begin = (mic) => {
     practice.setMic(mic);
-    practice.start(caseFile);
+    start();
   };
   return (
     <>
       <header className="room-bar wrap"><Logo to={user ? '/dashboard' : '/'} /></header>
       <main className="lobby wrap">
-        <CasePicker chosen={caseFile} onChoose={choose} />
-        <Glass className="panel lobby-words">
-          <h1>You are {caseFile.player.name}</h1>
-          <p>{caseFile.setting} Learn the facts, then tell the referee what happened.</p>
+        <CasePicker chosen={id} onChoose={choose} />
+        {!caseFile && <OwnInvite own={own} />}
+        {caseFile && <><Glass className="panel lobby-words">
+          <h1>{caseFile.own ? caseFile.title : `You are ${caseFile.player.name}`}</h1>
+          <p>{caseFile.setting} {!caseFile.own && 'Learn the facts, then tell the referee what happened.'}</p>
           <div className="actions">
             {canListen && <Button size="large" onClick={() => begin(true)}><Mic size={18} aria-hidden="true" /> Speak my answers</Button>}
             <Button look={canListen ? 'soft' : 'solid'} size="large" onClick={() => begin(false)}>Type my answers</Button>
           </div>
+          {caseFile.own && <OwnTools own={own} />}
           <p className="fine">
-            Stick to {caseFile.player.first}’s story and leave out your real details. Your answers go to Google Gemini, which may use them to improve its products.
+            {caseFile.real
+              ? 'You marked this case as real, so we don’t send it or your answers to Google Gemini. Leave out names and ID numbers.'
+              : `${caseFile.own ? 'Leave out real names and details.' : `Stick to ${caseFile.player.first}’s story and leave out your real details.`} Your answers go to Google Gemini, which may use them to improve its products.`}
             {canListen && ' Your browser may send microphone audio to its maker.'} This is practice, not legal advice.
           </p>
         </Glass>
-        <Glass as="section" className="panel lobby-facts" delay={0.12}><h2>What you know</h2><Facts caseFile={caseFile} /></Glass>
+        <Glass as="section" className="panel lobby-facts" delay={0.12}><h2>What you know</h2><Facts caseFile={caseFile} /></Glass></>}
       </main>
     </>
   );
@@ -203,7 +209,7 @@ function useClock() {
   return clock(now - start);
 }
 
-function Ended({ practice, caseFile }) {
+function Ended({ practice, start }) {
   const { user } = useAccount();
   const { summary } = practice;
   useScene('caller', true);
@@ -219,7 +225,7 @@ function Ended({ practice, caseFile }) {
           <div><dt>Second try</dt><dd>{summary.retried ? 'Yes' : 'No'}</dd></div>
         </dl>
         <div className="actions">
-          <Button size="large" onClick={() => practice.start(caseFile)}>Practice again</Button>
+          <Button size="large" onClick={start}>Practice again</Button>
           <Button size="large" look="soft" onClick={practice.reset}>Choose another case</Button>
           {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="soft" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : <Button to="/sign-up" look="soft" size="large">Create an account</Button>}
         </div>
@@ -229,7 +235,7 @@ function Ended({ practice, caseFile }) {
   );
 }
 
-function Failed({ practice, caseFile }) {
+function Failed({ practice, start }) {
   useScene('referee');
   return (
     <main className="center-stage" role="alert">
@@ -237,7 +243,7 @@ function Failed({ practice, caseFile }) {
         <Voice count={5} active={0} />
         <h1>The line went quiet</h1>
         <p>{practice.problem}</p>
-        <div className="actions"><Button size="large" onClick={() => practice.start(caseFile)}>Try again</Button><Button to="/" look="soft" size="large">Go home</Button></div>
+        <div className="actions"><Button size="large" onClick={start}>Try again</Button><Button look="soft" size="large" onClick={practice.reset}>Choose a case</Button><Button to="/" look="soft" size="large">Go home</Button></div>
       </Glass>
     </main>
   );

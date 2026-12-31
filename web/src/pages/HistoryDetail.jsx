@@ -1,14 +1,13 @@
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { caseById, latenessCase } from '../../../src/cases/index.js';
 import { Dialog } from '../components/Dialog.jsx';
 import { Skeleton } from '../components/Loader.jsx';
 import { reached } from '../components/PracticeRow.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Button, Glass, LoadError, Rise } from '../components/ui.jsx';
 import { api, useLoad } from '../lib/api.js';
-import { practiceLink } from '../lib/case.js';
+import { pastCase, practiceLink } from '../lib/case.js';
 import { clock, count, dayAndTime } from '../lib/format.js';
 import { STAGES, castFor, stageName } from '../lib/people.js';
 import { useScene } from '../lib/scene.js';
@@ -22,7 +21,7 @@ export function HistoryDetail() {
   const navigate = useNavigate();
   const toast = useToast();
   const session = data?.session;
-  const caseFile = caseById(session?.caseId) ?? latenessCase;
+  const caseFile = pastCase(session?.caseId);
   const people = castFor(caseFile);
   const remove = async () => {
     setBusy(true);
@@ -67,7 +66,7 @@ export function HistoryDetail() {
             </ol>
           </Glass>
           <div className="actions">
-            <Button to={practiceLink(caseFile)} arrow>Practice again</Button>
+            <Button to={practiceLink(caseFile.id)} arrow>Practice again</Button>
             <Button look="soft" onClick={() => setAsking(true)}><Trash2 size={16} aria-hidden="true" /> Delete</Button>
           </div>
           <Dialog title="Delete this practice?" open={asking} onClose={() => setAsking(false)}>

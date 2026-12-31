@@ -1,10 +1,13 @@
+import { randomInt } from 'node:crypto';
 import { z } from 'zod';
+import { Approved, Description, draftCase } from './drafting.js';
 import { RateLimit, clientAddress } from './limits.js';
 import { checkPassword, digest, hashPassword, newEmailCode, newRecoveryCode, newToken, recoveryDigest } from './passwords.js';
 
 const LOGIN_DAYS = 14;
-const MAX_BODY = 10_000;
+const MAX_BODY = 40_000;
 const MINUTE = 60_000;
+const OWN_CASE_LIFE = 48 * 60 * MINUTE;
 const CODE = { life: 15 * MINUTE, maxTries: 5, maxSends: 4, waitMs: 30_000 };
 
 const email = z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a valid email address.'));
@@ -31,6 +34,7 @@ const BODIES = {
   changeEmail: z.object({ email, password: anyPassword }),
   deleteAccount: z.object({ password: anyPassword }),
   deleteGoogleAccount: z.object({ email }),
+  ownCase: z.object({ token: z.string().min(1).max(100) }),
 };
 
 class Refusal extends Error {
@@ -45,13 +49,15 @@ class Refusal extends Error {
  * The website's JSON API: accounts and practice history.
  * Without a `mailer`, emails go unchecked. Without `google`, there is no Google sign-in.
  */
-export function createApi({ store, mailer = null, google = null, trustProxy = false, secureCookies = true, info = {}, log = () => {} }) {
+export function createApi({ store, createModel, mailer = null, google = null, trustProxy = false, secureCookies = true, info = {}, log = () => {} }) {
   const cookieName = secureCookies ? '__Host-witnessready' : 'witnessready';
   const googleCookie = `${cookieName}-google`; // holds the sign-in’s secrets while the visitor is at Google
   const signupCookie = `${cookieName}-signup`; // points to a Google sign-up that still needs a username
   const byAddress = new RateLimit(60, 15 * MINUTE);
   const byAccount = new RateLimit(10, 15 * MINUTE);
   const signUps = new RateLimit(10, 60 * MINUTE);
+  const drafts = new RateLimit(15, 60 * MINUTE);
+  const ownCases = new RateLimit(20, 60 * MINUTE);
   const codesPerEmail = new RateLimit(5, 60 * MINUTE);
 
   const readCookie = (req, name) =>
@@ -327,6 +333,33 @@ export function createApi({ store, mailer = null, google = null, trustProxy = fa
       setCookie(res, cookieName, '', 0);
       return {};
     }),
+
+    // Cases people write themselves. No account is needed, and none is recorded: whoever holds the token can open the case.
+    'POST /api/cases/draft': async ({ req, body }) => {
+      const input = parse(Description, body);
+      if (!drafts.allow(clientAddress(req, trustProxy))) throw new Refusal(429, 'You have drafted a lot of cases this hour. Please try again later.');
+      return draftCase(input, createModel(), log);
+    },
+    'POST /api/cases': async ({ req, body }) => {
+      const draft = parse(Approved, body);
+      if (!ownCases.allow(clientAddress(req, trustProxy))) throw new Refusal(429, 'You have saved a lot of cases this hour. Please try again later.');
+      const token = newToken();
+      const expiresAt = Date.now() + OWN_CASE_LIFE;
+      for (let tries = 0; tries < 5; tries += 1) {
+        const code = String(randomInt(1_000_000)).padStart(6, '0');
+        if (await store.addOwnCase(digest(token), code, draft, expiresAt)) return { token, code, expiresAt, draft };
+      }
+      throw new Error('no free case code');
+    },
+    'POST /api/cases/open': async ({ body }) => {
+      const found = await store.ownCase(digest(parse(BODIES.ownCase, body).token));
+      if (!found) throw new Refusal(404, 'That case has expired or was deleted.');
+      return found;
+    },
+    'DELETE /api/cases': async ({ body }) => {
+      await store.deleteOwnCase(digest(parse(BODIES.ownCase, body).token));
+      return {};
+    },
 
     'GET /api/sessions': signedIn(async ({ user }) => ({ sessions: await store.sessions(user.id) })),
     'GET /api/sessions/:id': signedIn(async ({ user, id }) => {

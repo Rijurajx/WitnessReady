@@ -39,6 +39,13 @@ const TABLES = [
     sent_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   ) STRICT`,
+  // Cases people wrote themselves. Nothing links them to an account, and they expire within days.
+  `CREATE TABLE IF NOT EXISTS own_cases (
+    token_hash TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    body TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT`,
   'CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id, started_at DESC)',
   'CREATE INDEX IF NOT EXISTS logins_by_user ON logins(user_id)',
 ];
@@ -60,6 +67,7 @@ const ADDED = [
 /**
  * Accounts and practice history, in SQLite: a local file, or a Turso database online.
  * History holds times and counts only. There is deliberately no column for anything a caller said.
+ * The one place that holds someone's words is `own_cases`: a case they wrote, approved and chose to save for a short time.
  */
 export class Store {
   #db;
@@ -95,9 +103,25 @@ export class Store {
     }
   }
 
-  /** A tiny query. Turso archives free databases that nobody uses for 10 days. */
-  async touch() {
-    await this.#run('SELECT 1');
+  /** Deletes expired cases. Running it regularly also stops Turso from archiving the database after 10 quiet days. */
+  async tidy() {
+    await this.#run('DELETE FROM own_cases WHERE expires_at <= ?', Date.now());
+  }
+
+  /** Saves a written case. Returns false if the code is taken. */
+  async addOwnCase(tokenHash, code, body, expiresAt) {
+    await this.tidy();
+    const { rowsAffected } = await this.#run('INSERT INTO own_cases VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', tokenHash, code, JSON.stringify(body), expiresAt);
+    return rowsAffected > 0;
+  }
+  async ownCase(tokenHash) {
+    return toOwnCase(await this.#first('SELECT * FROM own_cases WHERE token_hash = ? AND expires_at > ?', tokenHash, Date.now()));
+  }
+  async ownCaseByCode(code) {
+    return toOwnCase(await this.#first('SELECT * FROM own_cases WHERE code = ? AND expires_at > ?', code, Date.now()));
+  }
+  async deleteOwnCase(tokenHash) {
+    await this.#run('DELETE FROM own_cases WHERE token_hash = ?', tokenHash);
   }
 
   async #run(sql, ...args) {
@@ -264,6 +288,8 @@ export class Store {
     this.#db.close();
   }
 }
+
+const toOwnCase = (row) => row && { code: row.code, expiresAt: row.expires_at, draft: JSON.parse(row.body) };
 
 const toSession = (row) => ({
   id: row.id,

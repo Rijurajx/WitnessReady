@@ -105,7 +105,8 @@ export function usePractice() {
     if (live.mic) startMic();
   }, [live, patch, startMic, transmit]);
 
-  const start = useCallback((caseFile) => {
+  /** `token` opens a case the visitor wrote. */
+  const start = useCallback((caseFile, token) => {
     hush();
     live.caseFile = caseFile;
     live.socket?.close();
@@ -117,6 +118,7 @@ export function usePractice() {
     const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/practice?case=${caseFile.id}`);
     live.socket = socket;
     let refused = false;
+    if (caseFile.own) socket.onopen = () => socket.send(JSON.stringify({ type: 'open', token }));
     socket.onmessage = ({ data }) => {
       if (live.socket !== socket) return;
       const message = JSON.parse(data);

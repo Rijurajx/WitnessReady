@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createApi } from './api.js';
+import { buildOwnCase } from './cases/own.js';
 import { createGoogle } from './google.js';
 import { createMailer } from './mailer.js';
 import { GeminiModel, OfflineModel } from './model.js';
@@ -18,10 +19,16 @@ const hasKey = Boolean(env.GEMINI_API_KEY || env.GOOGLE_API_KEY);
 const offline = process.argv.includes('--offline') || !hasKey;
 const createModel = () => (offline ? new OfflineModel() : new GeminiModel());
 
+/** The case someone wrote on the website, by the code they were given. */
+async function findCase(code) {
+  const found = await store.ownCaseByCode(code);
+  return found && buildOwnCase(found.draft);
+}
+
 const publicUrl = env.PUBLIC_URL || env.RENDER_EXTERNAL_URL; // Render fills in its own address
 const phoneReady = Boolean(env.TWILIO_AUTH_TOKEN && publicUrl);
 const phoneLine = phoneReady
-  ? createPhoneLine({ authToken: env.TWILIO_AUTH_TOKEN, publicUrl, createModel, log })
+  ? createPhoneLine({ authToken: env.TWILIO_AUTH_TOKEN, publicUrl, createModel, findCase, log })
   : null;
 
 const store = openStore();
@@ -30,7 +37,7 @@ const accounts = store.ready().then(
   () => (env.TURSO_DATABASE_URL ? 'ready, in Turso' : env.RENDER ? 'TEMPORARY, erased on restart. Set TURSO_DATABASE_URL' : 'ready, in a file on this computer'),
   (error) => `not reachable (${error.code ?? error.name}), will retry`,
 );
-setInterval(() => store.touch().catch((error) => log('database check failed', error.code ?? error.name)), 12 * 60 * 60_000).unref();
+setInterval(() => store.tidy().catch((error) => log('database check failed', error.code ?? error.name)), 12 * 60 * 60_000).unref();
 
 function openStore() {
   if (env.TURSO_DATABASE_URL) return new Store({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
@@ -48,6 +55,7 @@ const google =
     : null;
 const api = createApi({
   store,
+  createModel,
   mailer,
   google,
   trustProxy,

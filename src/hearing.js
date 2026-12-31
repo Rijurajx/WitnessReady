@@ -17,6 +17,10 @@ const MAX_QUESTIONS = 3; // for the employer's witness
 const FALLBACK_FOLLOW_UP = 'What happened first, and what happened after that?';
 
 const CHOICES = CASES.map(({ choice }) => `Say ${choice.say}, ${choice.about}.`).join(' ');
+const OWN_CHOICE = ' Or, if you wrote your own case on the website, say my case.';
+const OWN = /\b(my|own) (own )?(case|one|story)\b|\bmy own\b/i;
+const CODE_LENGTH = 6;
+const MAX_CODE_TRIES = 3;
 
 /**
  * Runs one practice hearing. Code owns the stages; the model only suggests a
@@ -24,12 +28,15 @@ const CHOICES = CASES.map(({ choice }) => `Say ${choice.say}, ${choice.about}.`)
  *
  * start() and hear(text) return the lines to speak: { speaker, text, source? }.
  * An empty string passed to hear() means the caller stayed silent.
- * Without a `caseFile`, the guide asks the caller to choose one.
+ * Without a `caseFile`, the guide asks the caller to choose one. `findCase(code)` looks up a case someone wrote on the website.
+ * A case marked as real never uses the AI model, only the built-in rules.
  */
 export class Hearing {
-  #case;
+  #case = null;
   #model;
   #onFallback;
+  #findCase;
+  #codeTries = 0;
   #statements = []; // the caller's testimony, word for word
   #interruptions = 0;
   #questions = 0;
@@ -39,9 +46,10 @@ export class Hearing {
 
   stage = 'consent';
 
-  constructor({ caseFile = null, model, onFallback = () => {} }) {
-    this.#case = caseFile;
+  constructor({ caseFile = null, findCase = null, model, onFallback = () => {} }) {
     this.#model = model;
+    if (caseFile) this.#use(caseFile);
+    this.#findCase = findCase;
     this.#onFallback = onFallback;
   }
 
@@ -63,7 +71,7 @@ export class Hearing {
     return this.#say([
       guide(
         'Welcome to hearing practice. I am an AI, not a lawyer, and this is not the state or a real hearing. ' +
-          'The case is made up, so please do not share personal details. ' +
+          `${this.#case?.own ? 'This is the case you wrote. Please leave out real names and ID numbers.' : this.#case ? 'The case is made up, so please do not share personal details.' : 'Please do not share real names, ID numbers or other personal details.'} ` +
           'You can say repeat or stop at any time. Would you like to begin?',
       ),
     ]);
@@ -87,14 +95,28 @@ export class Hearing {
       if (!saysYes(text)) return [guide('Please say yes to begin, or stop to end.')];
       if (this.#case) return this.#brief();
       this.stage = 'choose';
-      return [guide(`You can practice one of ${CASES.length} made-up cases. ${CHOICES}`)];
+      return [guide(`You can practice one of ${CASES.length} made-up cases. ${this.#choices}`)];
     },
 
     choose: (text) => {
+      if (this.#findCase) {
+        if (digitsIn(text).length === CODE_LENGTH) return this.#open(digitsIn(text));
+        if (OWN.test(text)) {
+          this.stage = 'code';
+          return [guide('Please enter the six-digit code from the website on your keypad, or say it one digit at a time.')];
+        }
+      }
       const chosen = CASES.filter(({ choice }) => choice.match.test(text));
-      if (chosen.length !== 1) return [guide(`I did not catch which case. ${CHOICES}`)];
-      [this.#case] = chosen;
+      if (chosen.length !== 1) return [guide(`I did not catch which case. ${this.#choices}`)];
+      this.#use(chosen[0]);
       return this.#brief();
+    },
+
+    code: (text) => {
+      if (saysNo(text)) return this.#chooseAgain('Okay.');
+      const code = digitsIn(text);
+      if (code.length !== CODE_LENGTH) return [guide('I need all six digits. Please enter them on your keypad, or say them one at a time.')];
+      return this.#open(code);
     },
 
     briefing: (text) => {
@@ -195,6 +217,41 @@ export class Hearing {
       return this.#feedback();
     },
   };
+
+  get #choices() {
+    return CHOICES + (this.#findCase ? OWN_CHOICE : '');
+  }
+
+  #use(caseFile) {
+    this.#case = caseFile;
+    if (caseFile.real) this.#model = backup;
+  }
+
+  #chooseAgain(reason) {
+    this.stage = 'choose';
+    return [guide(`${reason} ${this.#choices}`)];
+  }
+
+  async #open(code) {
+    let found;
+    try {
+      found = await this.#findCase(code);
+    } catch (error) {
+      this.#onFallback('saved case', error);
+      return this.#chooseAgain('I cannot reach saved cases right now, but the made-up ones work.');
+    }
+    if (found) {
+      this.#use(found);
+      return this.#brief();
+    }
+    this.#codeTries += 1;
+    if (this.#codeTries >= MAX_CODE_TRIES) {
+      this.#findCase = null; // no more guessing on this call
+      return this.#chooseAgain('I could not find that code either, so let us use a made-up case.');
+    }
+    this.stage = 'code';
+    return [guide('I could not find a case with that code. It may have expired. Please try again, or say no to choose a made-up case.')];
+  }
 
   #brief() {
     this.stage = 'briefing';
@@ -298,6 +355,9 @@ export class Hearing {
 
 export const isStop = (text) => STOP.test(text.trim().replace(FILLER, ''));
 const saysYes = (text) => YES.test(text) && !NEGATED.test(text);
+const DIGITS = { zero: 0, oh: 0, o: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+/** The digits in "12 34 56" or "one two three, four five six". */
+const digitsIn = (text) => (text.toLowerCase().match(/\d|[a-z]+/g) ?? []).map((w) => (/\d/.test(w) ? w : DIGITS[w] ?? '')).join('');
 const saysNo = (text) => NO.test(text);
 const isJustYes = (text) => saysYes(text) && text.split(/\s+/).length <= 4;
 /** "No, thanks" ends the questions. "No, but did you write it down?" is another question. */

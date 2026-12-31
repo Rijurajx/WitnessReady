@@ -2,6 +2,7 @@ import { ArrowRight, Eye, EyeOff, RotateCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { Dictate } from './Dictate.jsx';
 import { Dots } from './Loader.jsx';
 
 export const Logo = ({ to = '/' }) => (
@@ -55,6 +56,29 @@ export function Field({ label, name, type = 'text', error, hint, ...rest }) {
       </div>
       {(error || hint) && <p id={`${id}-note`} className="field-note">{error || hint}</p>}
     </div>
+  );
+}
+
+/** A large text box with a button for speaking instead of typing. */
+export function Area({ label, hint, error, value, onChange, ...rest }) {
+  const id = useId();
+  return (
+    <div className={`field ${error ? 'has-error' : ''}`}>
+      <div className="field-top"><label htmlFor={id}>{label}</label><Dictate value={value} onChange={onChange} label={label} /></div>
+      <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} {...rest} />
+      <p id={`${id}-note`} className="field-note">{error || hint}</p>
+    </div>
+  );
+}
+
+/** A few options, one of which can be chosen. `options` is [value, label]. */
+export function Choice({ legend, value, onChange, options, error }) {
+  return (
+    <fieldset className={`choice ${error ? 'has-error' : ''}`}>
+      <legend>{legend}</legend>
+      <div className="chips">{options.map(([option, label]) => <button key={label} type="button" className="chip" aria-pressed={option === value} onClick={() => onChange(option)}>{label}</button>)}</div>
+      {error && <p className="field-note">{error}</p>}
+    </fieldset>
   );
 }
 

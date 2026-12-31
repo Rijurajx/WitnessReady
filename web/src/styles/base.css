@@ -111,6 +111,17 @@ blockquote { font-size: clamp(22px, 2.3vw, 29px); font-weight: 300; line-height:
 .field input { width: 100%; height: 54px; padding: 0 22px; border: 0; border-radius: 27px; background: rgb(25 34 37 / 0.28); box-shadow: inset 0 0 0 1px var(--hair); transition: background-color 0.25s, box-shadow 0.25s; }
 .field input:hover { background: rgb(25 34 37 / 0.34); }
 .field input:focus { outline: 0; box-shadow: inset 0 0 0 2px #fff; }
+.field textarea, .edit-lines textarea { width: 100%; padding: 14px 20px; border: 0; border-radius: 24px; resize: vertical; background: rgb(25 34 37 / 0.28); box-shadow: inset 0 0 0 1px var(--hair); line-height: 1.45; field-sizing: content; transition: background-color 0.25s, box-shadow 0.25s; }
+.field textarea { min-height: 120px; }
+.edit-lines textarea { min-height: 54px; }
+.field textarea:focus, .edit-lines textarea:focus { outline: 0; box-shadow: inset 0 0 0 2px #fff; }
+.field ::placeholder { color: rgb(255 255 255 / 0.72); }
+.field-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dictate { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.choice { min-width: 0; padding: 0; border: 0; }
+.choice legend { padding: 0; margin-bottom: 9px; font-size: 16px; }
+.choice .field-note { margin-top: 7px; }
+.button:disabled { opacity: 0.5; cursor: default; scale: none; }
 .field input[readonly] { background: none; color: var(--soft); }
 .field input[type='password'] { padding-right: 56px; }
 .field-eye { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }

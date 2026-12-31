@@ -74,8 +74,8 @@ function Widgets({ sessions }) {
         </div>
       ) : (
         <Glass as="section" className="panel" delay={0.1}>
-          <header className="panel-head"><h2>Three cases to choose from</h2><Link to="/dashboard/case">Open the case files</Link></header>
-          <ul className="points">{CASES.map(({ id, title, summary }) => <li key={id}><h3>{title}</h3><p>{summary}</p></li>)}</ul>
+          <header className="panel-head"><h2>Cases to choose from</h2><Link to="/dashboard/case">Open the case files</Link></header>
+          <ul className="points">{CASES.map(({ id, title, summary }) => <li key={id}><h3>{title}</h3><p>{summary}</p></li>)}<li><h3><Link to="/create">Your own case</Link></h3><p>Describe what happened, check every line, then practice it.</p></li></ul>
         </Glass>
       )}
     </>
