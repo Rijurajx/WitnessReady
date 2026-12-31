@@ -22,14 +22,18 @@ const call = await FakeCall.dial(port, {
 
 const SCRIPT = [
   [/begin\?/, 'Um, yes.'],
+  [/Say lateness/, 'Lateness, please.'],
   [/Say ready/, 'Ready.'],
   [/swear or affirm/, 'Yes, I do.'],
   [/why did your job/, 'I was fired on November 14th for being late. My bus broke down, and I think I got in around 9:25.'],
   [/\?$/, 'I called the store at 8:50 and said the bus had broken down.'],
   [/what warnings/, 'I got one written warning, on October 6th.'],
+  [/another way to get to work/, 'No, that bus is the only one that goes there.'],
   [/late over and over/, 'That is not true!'],
   [/How do you respond/, 'We did talk on October 28th, but only about the holiday schedule.'],
-  [/You may ask one/, 'Was anyone else in the room for that talk?'],
+  [/You may ask up to three/, 'Was anyone else in the room for that talk?'],
+  [/another question/, 'No, that is all.'],
+  [/like to add/, 'Just that I always called when I was running late.'],
   [/try your response/, 'No, thank you.'],
 ];
 for (const [line, reply] of SCRIPT) {

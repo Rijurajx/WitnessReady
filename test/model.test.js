@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GoogleGenAI } from '@google/genai';
-import { latenessCase } from '../src/case.js';
+import { latenessCase } from '../src/cases/index.js';
 import { GeminiModel } from '../src/model.js';
 
 // Uses the real SDK with a fake network, so request and reply handling are both tested.

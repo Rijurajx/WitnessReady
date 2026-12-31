@@ -1,4 +1,3 @@
-import { latenessCase } from './case.js';
 import { Hearing, isStop } from './hearing.js';
 
 const MAX_TEXT = 2_000;
@@ -37,14 +36,14 @@ export class BrowserPractice {
   #idleTimer;
 
   /** `save(summary)` stores the practice and resolves to its id, or null for guests. It never receives the caller's words. */
-  constructor({ send, model, save = async () => null, log = () => {}, limits = {} }) {
+  constructor({ caseFile, send, model, save = async () => null, log = () => {}, limits = {} }) {
     this.#send = send;
     this.#save = save;
     this.#log = log;
     this.#model = model;
     this.#limits = { ...LIMITS, ...limits };
     this.#hearing = new Hearing({
-      caseFile: latenessCase,
+      caseFile,
       model,
       onFallback: (what, error) => log('fallback', what, error.status ?? error.name),
     });
@@ -118,6 +117,7 @@ export class BrowserPractice {
     if (stage !== 'done') this.#stages.push({ stage, ms: Date.now() - this.#stageSince });
     this.#hearing.clear();
     const summary = {
+      caseId: this.#hearing.caseFile.id,
       startedAt: this.#startedAt,
       durationMs: Date.now() - this.#startedAt,
       completed: this.#reached.has('retry'),

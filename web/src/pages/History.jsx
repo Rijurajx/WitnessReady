@@ -16,7 +16,7 @@ export function History() {
       <header className="page-top">
         <div>
           <Rise as="h1">History</Rise>
-          <p>Browser practices you did while signed in. We keep dates, times and counts, never your words.</p>
+          <p>Browser practices you did while signed in. We keep the case, dates, times and counts, never your words.</p>
         </div>
         {data?.sessions.length > 0 && <Button to="/practice" arrow>Start a hearing</Button>}
       </header>
@@ -42,9 +42,9 @@ export function History() {
 }
 
 const KEPT = [
-  ['When and how long', 'The date of each practice and the time you spent in each part.'],
+  ['Which case, when and how long', 'The case, the date of each practice and the time you spent in each part.'],
   ['How far you got', 'Whether you finished, and the last part you reached.'],
-  ['Speaking over the witness', 'How many times you cut in while Ms. Carter was testifying.'],
+  ['Speaking over the witness', 'How many times you cut in while the employer’s witness was testifying.'],
 ];
 // A practice is saved from the referee’s first question on, so everyone has reached the parts before that.
 const PARTS = STAGES.slice(STAGES.findIndex((s) => s.id === 'account'), STAGES.findIndex((s) => s.id === 'retry') + 1);

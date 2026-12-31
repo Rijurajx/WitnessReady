@@ -1,7 +1,7 @@
 import { Check, ChevronDown, CornerDownLeft, FileCheck2 } from 'lucide-react';
 import { AnimatePresence, motion, useInView } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { latenessCase } from '../../../src/case.js';
+import { latenessCase } from '../../../src/cases/index.js';
 import { instantAnswer } from '../../../src/instant.js';
 import { Arc } from '../components/Arc.jsx';
 import { Voice } from '../components/Voice.jsx';
@@ -33,7 +33,7 @@ const OPENING = [
   { who: 'you', text: 'My bus broke down. I called the store at 8:50, before my shift.' },
   { who: 'employer', text: 'On October 28 I sat Jordan down and gave a second warning.' },
   { who: 'you', text: 'We only talked about the holiday schedule that day.' },
-  { who: 'referee', text: 'Do you have a question for Ms. Carter? You may ask one.' },
+  { who: 'referee', text: 'Do you have any questions for Ms. Carter?' },
 ];
 
 function Hero() {
@@ -168,7 +168,7 @@ function AskWitness() {
   const [read, setRead] = useState([]);
   const ref = useSectionScene('employer', Boolean(asked));
   const ask = (question) => {
-    const id = instantAnswer(question);
+    const id = instantAnswer(question, employer.answers);
     if (id) setRead((before) => [...new Set([...before, id])]);
     setAsked({ question, answer: employer.answers.find((a) => a.id === id) });
   };
@@ -237,11 +237,11 @@ function AskWitness() {
 }
 
 const WALK = [
-  { who: 'guide', title: 'Learn the story', text: 'You play Jordan Ellis, a made-up grocery worker. The guide reads you the facts.', line: 'You called the store at 8:50, before your 9:00 shift, and you arrived at 9:25.' },
+  { who: 'guide', title: 'Choose a case', text: 'Fired for being late, quit after a cut in hours, or accused of breaking a rule. All made up. The guide reads you the facts.', line: 'You called the store at 8:50, before your 9:00 shift, and you arrived at 9:25.' },
   { who: 'referee', title: 'Take the oath', text: 'The simulated referee explains the rules and asks you to swear or affirm.', line: 'For practice, do you swear or affirm that your testimony will be the truth?' },
-  { who: 'you', title: 'Tell your side', text: 'Why did the job end? The referee follows up on what you left out.', line: 'In your own words, why did your job at Lakeside Grocery end?', by: 'referee' },
+  { who: 'you', title: 'Tell your side', text: 'Why did the job end? The referee follows up, and then the employer gets one question for you.', line: 'In your own words, why did your job at Lakeside Grocery end?', by: 'referee' },
   { who: 'employer', title: 'Hear the employer', text: 'Ms. Carter tells it differently. You wait for your turn.', line: employer.testimony[0].text },
-  { who: 'you', title: 'Respond and ask', text: 'Answer what she said, then ask her one question.', line: 'Do you have a question for Ms. Carter? You may ask one.', by: 'referee' },
+  { who: 'you', title: 'Respond and ask', text: 'Answer what she said, ask up to three questions, and add a final word.', line: 'Do you have any questions for Ms. Carter? You may ask up to three, one at a time.', by: 'referee' },
   { who: 'guide', title: 'Get feedback, try again', text: 'The guide quotes your own words back and offers a second try.', line: 'Would you like to try your response to the employer again?' },
 ];
 
@@ -275,8 +275,8 @@ function Hearing() {
 const PROMISES = [
   ["It won’t tell you what to say", 'Feedback is about how clearly you spoke: order, dates, and whether you answered the question.'],
   ["It won’t predict your result", 'No scores, no odds, and no opinion on whether a case is strong.'],
-  ["It won’t use your real case", 'Everyone practices with the same made-up story, so keep your own details out of it.'],
-  ["It won’t save your words", 'WitnessReady clears your answers when the practice ends. An account only keeps dates, times and counts.'],
+  ["It won’t use your real case", 'Everyone practices with the same made-up stories, so keep your own details out of them.'],
+  ["It won’t save your words", 'WitnessReady clears your answers when the practice ends. An account only keeps the case, dates, times and counts.'],
 ];
 
 const FAQ = [

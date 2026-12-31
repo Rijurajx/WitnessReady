@@ -1,80 +1,87 @@
 import { ArrowUp, FolderOpen, LogOut, MessagesSquare, Mic, MicOff, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { CasePicker, Facts } from '../components/CasePicker.jsx';
 import { Dialog } from '../components/Dialog.jsx';
 import { Dots } from '../components/Loader.jsx';
 import { Voice } from '../components/Voice.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Button, Glass, Logo, Speaker } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
+import { useCase } from '../lib/case.js';
 import { clock } from '../lib/format.js';
-import { PEOPLE, STAGES } from '../lib/people.js';
+import { STAGES, castFor } from '../lib/people.js';
 import { usePractice } from '../lib/practice.js';
 import { useScene } from '../lib/scene.js';
 import { canListen } from '../lib/speech.js';
-import { Facts } from './CaseFile.jsx';
 
 export function Practice() {
   const practice = usePractice();
+  const [caseFile, choose] = useCase();
   const { phase } = practice;
   const view = phase === 'lobby' || phase === 'ended' || phase === 'failed' ? phase : 'live';
   return (
     <div className="room">
       <title>Practice room | WitnessReady</title>
       {/* Views switch without a fade: fading a parent would turn off the frosted glass inside it. */}
-      {view === 'lobby' && <Lobby practice={practice} />}
-      {view === 'live' && <Live practice={practice} />}
-      {view === 'ended' && <Ended practice={practice} />}
-      {view === 'failed' && <Failed practice={practice} />}
+      {view === 'lobby' && <Lobby practice={practice} caseFile={caseFile} choose={choose} />}
+      {view === 'live' && <Live practice={practice} caseFile={caseFile} />}
+      {view === 'ended' && <Ended practice={practice} caseFile={caseFile} />}
+      {view === 'failed' && <Failed practice={practice} caseFile={caseFile} />}
     </div>
   );
 }
 
-function Lobby({ practice }) {
+function Lobby({ practice, caseFile, choose }) {
   useScene('caller', true);
   const { user } = useAccount();
   const begin = (mic) => {
     practice.setMic(mic);
-    practice.start();
+    practice.start(caseFile);
   };
   return (
     <>
       <header className="room-bar wrap"><Logo to={user ? '/dashboard' : '/'} /></header>
       <main className="lobby wrap">
+        <CasePicker chosen={caseFile} onChoose={choose} />
         <Glass className="panel lobby-words">
-          <h1>You are Jordan Ellis</h1>
-          <p>You stocked shelves at Lakeside Grocery until November 14. Learn these facts, then tell the referee what happened.</p>
+          <h1>You are {caseFile.player.name}</h1>
+          <p>{caseFile.setting} Learn the facts, then tell the referee what happened.</p>
           <div className="actions">
             {canListen && <Button size="large" onClick={() => begin(true)}><Mic size={18} aria-hidden="true" /> Speak my answers</Button>}
             <Button look={canListen ? 'soft' : 'solid'} size="large" onClick={() => begin(false)}>Type my answers</Button>
           </div>
           <p className="fine">
-            Stick to Jordan’s story and leave out your real details. Your answers go to Google Gemini, which may use them to improve its products.
+            Stick to {caseFile.player.first}’s story and leave out your real details. Your answers go to Google Gemini, which may use them to improve its products.
             {canListen && ' Your browser may send microphone audio to its maker.'} This is practice, not legal advice.
           </p>
         </Glass>
-        <Glass as="section" className="panel lobby-facts" delay={0.12}><h2>What you know</h2><Facts /></Glass>
+        <Glass as="section" className="panel lobby-facts" delay={0.12}><h2>What you know</h2><Facts caseFile={caseFile} /></Glass>
       </main>
     </>
   );
 }
 
-const PROMPTS = {
+const promptsFor = (witness) => ({
   consent: 'Say yes to begin',
   briefing: 'Say ready when you are',
   oath: 'Answer the referee',
   account: 'Tell the referee what happened',
   follow_up: 'Answer the referee',
-  warnings: 'Answer the referee',
-  response: 'Respond to Ms. Carter',
-  question: 'Ask one question, or say no',
+  key_question: 'Answer the referee',
+  cross_question: `Answer ${witness}`,
+  response: `Respond to ${witness}`,
+  question: 'Ask a question, or say no',
+  closing: 'Add a final word, or say no',
   retry: 'Yes to try again, or no to finish',
   retry_answer: 'Respond again',
-};
+});
 // One tap for the simple moments. Nothing here suggests testimony.
-const QUICK = { consent: ['Yes'], briefing: ['Ready', 'Repeat'], oath: ['Yes, I do'], question: ['No question'], retry: ['Yes', 'No'] };
+const QUICK = { consent: ['Yes'], briefing: ['Ready', 'Repeat'], oath: ['Yes, I do'], question: ['No questions'], closing: ['Nothing to add'], retry: ['Yes', 'No'] };
 
-function Live({ practice }) {
+function Live({ practice, caseFile }) {
+  const people = castFor(caseFile);
+  const witness = people.employer.name;
   const { phase, stage, current, lines, draft, setDraft, send, sound, setSound, mic, setMic, hearing, micProblem, skip, leave } = practice;
   const [panel, setPanel] = useState('');
   const [nudge, setNudge] = useState(false);
@@ -82,17 +89,17 @@ function Live({ practice }) {
   const toast = useToast();
   const time = useClock();
   const testifying = stage === 'employer_testimony';
-  // Her second statement arrives together with the referee's next question, so the stage has already moved on.
-  const herTurn = testifying || (stage === 'response' && phase === 'speaking' && current?.speaker === 'employer');
+  // The second statement arrives together with the referee's next question, so the stage has already moved on.
+  const witnessTurn = testifying || (stage === 'response' && phase === 'speaking' && current?.speaker === 'employer');
   const yours = phase === 'yours';
   const canSend = yours || (testifying && (phase === 'speaking' || phase === 'pause'));
   // Between lines, stay with whoever spoke last.
   const last = useRef('guide');
   const speaker = yours || hearing ? 'you' : current?.speaker ?? last.current;
   useEffect(() => void (last.current = speaker), [speaker]);
-  useScene(PEOPLE[speaker].scene, phase === 'speaking' || yours);
+  useScene(people[speaker].scene, phase === 'speaking' || yours);
   const mode = phase === 'speaking' ? 'speaking' : yours ? 'listening' : 'thinking';
-  const step = Math.max(0, STAGES.findIndex((s) => s.id === (herTurn ? 'employer_testimony' : stage)));
+  const step = Math.max(0, STAGES.findIndex((s) => s.id === (witnessTurn ? 'employer_testimony' : stage)));
 
   useEffect(() => {
     if (yours && !mic) input.current?.focus({ preventScroll: true });
@@ -108,10 +115,10 @@ function Live({ practice }) {
     setTimeout(() => setNudge(false), 2_500);
   };
 
-  let status = PROMPTS[stage];
+  let status = promptsFor(witness)[stage];
   if (phase === 'connecting') status = 'Connecting';
   else if (nudge) status = 'Hold that thought until your turn';
-  else if (herTurn && phase !== 'waiting') status = 'Ms. Carter is testifying. Your turn comes next.';
+  else if (witnessTurn && phase !== 'waiting') status = `${witness} is testifying. Your turn comes next.`;
   else if (phase === 'speaking') status = 'Listen';
   else if (phase === 'waiting') status = 'One moment';
 
@@ -132,12 +139,12 @@ function Live({ practice }) {
 
       <main className="call wrap">
         <Glass className="call-card">
-          <Voice count={10} active={Math.min(9, step)} mode={mode} side={speaker === 'you' ? 'right' : 'left'} label={`Part ${step + 1} of the hearing: ${STAGES[step].name}`} />
+          <Voice count={STAGES.length} active={step} mode={mode} side={speaker === 'you' ? 'right' : 'left'} label={`Part ${step + 1} of the hearing: ${STAGES[step].name}`} />
           <div className="call-words" aria-live="polite">
             <AnimatePresence mode="wait">
               {current ? (
                 <motion.div key={current.id} exit={{ opacity: 0, y: -10, transition: { duration: 0.2 } }}>
-                  <Speaker who={PEOPLE[current.speaker]} />
+                  <Speaker who={people[current.speaker]} />
                   <p className={`line ${current.text.length > 190 ? 'is-long' : ''}`}><Words text={current.text} /></p>
                 </motion.div>
               ) : (
@@ -175,10 +182,10 @@ function Live({ practice }) {
         </form>
       </footer>
 
-      <Dialog title="Your facts" open={panel === 'facts'} onClose={() => setPanel('')}><Facts /></Dialog>
+      <Dialog title="Your facts" open={panel === 'facts'} onClose={() => setPanel('')}><Facts caseFile={caseFile} /></Dialog>
       <Dialog title="Transcript" open={panel === 'transcript'} onClose={() => setPanel('')}>
         <p>Only on this screen. It disappears when the practice ends.</p>
-        <ul className="transcript">{lines.map((line) => <li key={line.id}><Speaker who={PEOPLE[line.speaker]} /><p>{line.text}</p></li>)}</ul>
+        <ul className="transcript">{lines.map((line) => <li key={line.id}><Speaker who={people[line.speaker]} /><p>{line.text}</p></li>)}</ul>
       </Dialog>
     </>
   );
@@ -196,7 +203,7 @@ function useClock() {
   return clock(now - start);
 }
 
-function Ended({ practice }) {
+function Ended({ practice, caseFile }) {
   const { user } = useAccount();
   const { summary } = practice;
   useScene('caller', true);
@@ -205,14 +212,15 @@ function Ended({ practice }) {
       <Glass className="panel after">
         <h1>{summary.completed ? 'You finished the hearing' : 'Practice ended'}</h1>
         <p>Your answers are cleared from this app.</p>
-        <Voice count={10} active={summary.completed ? 9 : 0} />
+        <Voice count={STAGES.length} active={summary.completed ? STAGES.length - 1 : 0} />
         <dl className="figures">
           <div><dt>Length</dt><dd>{clock(summary.durationMs)}</dd></div>
           <div><dt>Spoke over the witness</dt><dd>{summary.interruptions}</dd></div>
           <div><dt>Second try</dt><dd>{summary.retried ? 'Yes' : 'No'}</dd></div>
         </dl>
         <div className="actions">
-          <Button size="large" onClick={practice.start}>Practice again</Button>
+          <Button size="large" onClick={() => practice.start(caseFile)}>Practice again</Button>
+          <Button size="large" look="soft" onClick={practice.reset}>Choose another case</Button>
           {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="soft" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : <Button to="/sign-up" look="soft" size="large">Create an account</Button>}
         </div>
         {!user && <p className="fine">You practiced as a guest, so this one isn’t saved. With an account, your next practices are.</p>}
@@ -221,7 +229,7 @@ function Ended({ practice }) {
   );
 }
 
-function Failed({ practice }) {
+function Failed({ practice, caseFile }) {
   useScene('referee');
   return (
     <main className="center-stage" role="alert">
@@ -229,7 +237,7 @@ function Failed({ practice }) {
         <Voice count={5} active={0} />
         <h1>The line went quiet</h1>
         <p>{practice.problem}</p>
-        <div className="actions"><Button size="large" onClick={practice.start}>Try again</Button><Button to="/" look="soft" size="large">Go home</Button></div>
+        <div className="actions"><Button size="large" onClick={() => practice.start(caseFile)}>Try again</Button><Button to="/" look="soft" size="large">Go home</Button></div>
       </Glass>
     </main>
   );

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { OfflineModel } from '../src/model.js';
+import { VOICES } from '../src/phone.js';
 import { createPhoneLine } from '../src/phone-line.js';
 import { AUTH_TOKEN, FakeCall, PUBLIC_URL, sign, startServer } from './support/fake-twilio.js';
 
@@ -24,6 +25,8 @@ async function setup(t, { model = {}, timing = {}, ...options } = {}) {
 async function toTestimony(call) {
   await call.hears(/Would you like to begin/);
   call.say('Um, yes.');
+  await call.hears(/Say lateness/);
+  call.say('Lateness.');
   await call.hears(/Say ready/);
   call.say('Ready.');
   await call.hears(/swear or affirm/);
@@ -34,6 +37,8 @@ async function toTestimony(call) {
   call.say('I called the store at 8:50.');
   await call.hears(/what warnings/);
   call.say('One written warning, on October 6.');
+  assert.equal((await call.hears(/another way to get to work/)).speaker, 'employer');
+  call.say('No, only the bus.');
   return call.hears(/late over and over/);
 }
 
@@ -81,9 +86,13 @@ test('plays a full call, with a different voice for each speaker', async (t) => 
   assert.equal((await call.hears(/October 28 I sat Jordan down/)).speaker, 'employer');
   assert.equal((await call.hears(/How do you respond/)).speaker, 'referee');
   call.say('We only talked about the holiday schedule.');
-  await call.hears(/You may ask one/);
+  await call.hears(/You may ask up to three/);
   call.say('Did you write down the October 28 warning?');
   assert.equal((await call.hears(/did not write it down/)).speaker, 'employer');
+  await call.hears(/another question/);
+  call.say('No.');
+  await call.hears(/like to add/);
+  call.say('No, that is everything.');
   assert.equal((await call.hears(/You said: "/)).speaker, 'guide');
   await call.hears(/try your response/);
   call.say('No thanks.');
@@ -92,6 +101,19 @@ test('plays a full call, with a different voice for each speaker', async (t) => 
   assert.ok(!call.heard.some((l) => /Please wait/.test(l.text)));
   assert.deepEqual(call.errors, []);
   assert.ok(!logs.some((l) => /bus|warning|schedule/i.test(l)), 'the caller\'s words are not logged');
+});
+
+test('callers can choose another case, and its witness has a different voice', async (t) => {
+  const { dial } = await setup(t);
+  const script = [[/begin/, 'yes'], [/Say hours/, 'Hours.'], [/You are Riley Park/, null], [/Say ready/, 'ready'], [/good reason to quit.*swear/, 'I do'], [/why did you leave/, 'My hours were cut.']];
+  const call = await dial();
+  for (const [line, answer] of [...script, [/\?$/, 'It was sudden.'], [/try to fix the problem/, 'I asked twice.']]) {
+    await call.hears(line);
+    if (answer) call.say(answer);
+  }
+  assert.equal((await call.hears(/wait to see if your hours/)).speaker, 'employer');
+  assert.equal(call.employerVoice, VOICES.man);
+  assert.deepEqual(call.errors, []);
 });
 
 test('talking over the employer brings in the referee', async (t) => {
@@ -106,7 +128,9 @@ test('talking over the employer brings in the referee', async (t) => {
   assert.equal(warning.interruptible, false);
   await call.hears(/How do you respond/);
   call.say('That talk was about the schedule.');
-  await call.hears(/You may ask one/);
+  await call.hears(/You may ask up to three/);
+  call.say('No.');
+  await call.hears(/like to add/);
   call.say('No.');
   await call.hears(/spoke while the employer was testifying/);
 });
@@ -137,6 +161,8 @@ test('stop works while Gemini is still replying', async (t) => {
   const call = await dial();
   await call.hears(/begin/);
   call.say('yes');
+  await call.hears(/Say lateness/);
+  call.say('lateness');
   await call.hears(/Say ready/);
   call.say('ready');
   await call.hears(/swear/);
@@ -156,7 +182,7 @@ test('hanging up mid-reply is safe', async (t) => {
   let release;
   const { dial, logs } = await setup(t, { model: { followUp: () => new Promise((resolve) => (release = resolve)) } });
   const call = await dial();
-  for (const [line, answer] of [[/begin/, 'yes'], [/Say ready/, 'ready'], [/swear/, 'I do'], [/why did your job/, 'My bus broke down.']]) {
+  for (const [line, answer] of [[/begin/, 'yes'], [/Say lateness/, 'lateness'], [/Say ready/, 'ready'], [/swear/, 'I do'], [/why did your job/, 'My bus broke down.']]) {
     await call.hears(line);
     call.say(answer);
   }

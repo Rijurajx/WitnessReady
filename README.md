@@ -4,7 +4,7 @@ Practice an Illinois unemployment appeal hearing out loud: answer a simulated re
 
 **Status:** the website and browser practice work. The phone line is built and tested with simulated calls, but has not taken a real call yet.
 
-This is a practice tool, not legal advice. It is not affiliated with any state agency. It runs **one fictional case only** and has not been reviewed by a lawyer. Do not enter real personal details.
+This is a practice tool, not legal advice. It is not affiliated with any state agency. It runs **three fictional cases only** and has not been reviewed by a lawyer. Do not enter real personal details.
 
 ## Run it
 
@@ -70,7 +70,7 @@ Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, a
 
 | Path | Job |
 |---|---|
-| `src/case.js` | The fictional case and all employer lines |
+| `src/cases` | The fictional cases and every line an employer can say |
 | `src/hearing.js`, `src/guards.js` | Hearing stages and safety checks |
 | `src/instant.js`, `src/model.js` | Instant answers, Gemini calls and the offline stand-in |
 | `src/phone-line.js`, `src/phone.js` | Twilio's webhook and socket; one phone call |

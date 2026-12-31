@@ -124,6 +124,16 @@ form.panel.stack { align-content: start; grid-auto-rows: max-content; }
 .room-time { min-width: 46px; font-size: 21px; font-weight: 500; }
 .room-tools { gap: 2px; padding: 6px; }
 .lobby { flex: 1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-content: center; gap: 12px; padding-block: 12px 48px; }
+.picks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.page > .picks { margin-bottom: 12px; }
+.pick { display: grid; align-content: start; gap: 6px; padding: 22px 26px; border-radius: 34px; text-align: left; transition: scale 0.45s var(--bounce), background-color 0.25s, color 0.25s; }
+.pick strong { font-size: 20px; font-weight: 500; line-height: 1.2; }
+.pick span { font-size: 16px; line-height: 1.4; color: var(--soft); }
+.pick:hover { scale: 1.02; }
+.pick:active { scale: 0.96; transition-duration: 0.12s; }
+.pick[aria-pressed='true'] { background: rgb(255 255 255 / 0.92); color: var(--dark); }
+.pick[aria-pressed='true'] span { color: inherit; }
+.case-intro { margin-bottom: 22px; }
 .lobby-words { display: grid; grid-template-rows: auto auto auto 1fr; gap: 24px; }
 .lobby-words .actions { margin-top: 8px; }
 .lobby-words .fine { align-self: end; }
@@ -174,6 +184,8 @@ form.panel.stack { align-content: start; grid-auto-rows: max-content; }
   .sealed { padding-block: 20px; }
 }
 @media (max-width: 720px) {
+  .picks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pick { padding: 16px 22px; border-radius: 28px; }
   .shell { padding-bottom: 120px; }
   .tabs { width: calc(100% - 20px); bottom: 10px; justify-content: space-between; border-radius: 34px; }
   .tabs a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-height: 56px; padding: 0 2px; border-radius: 28px; font-size: 12.5px; }

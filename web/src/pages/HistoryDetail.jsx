@@ -1,14 +1,16 @@
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { caseById, latenessCase } from '../../../src/cases/index.js';
 import { Dialog } from '../components/Dialog.jsx';
 import { Skeleton } from '../components/Loader.jsx';
 import { reached } from '../components/PracticeRow.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Button, Glass, LoadError, Rise } from '../components/ui.jsx';
 import { api, useLoad } from '../lib/api.js';
+import { practiceLink } from '../lib/case.js';
 import { clock, count, dayAndTime } from '../lib/format.js';
-import { PEOPLE, STAGES, stageName } from '../lib/people.js';
+import { STAGES, castFor, stageName } from '../lib/people.js';
 import { useScene } from '../lib/scene.js';
 
 export function HistoryDetail() {
@@ -20,6 +22,8 @@ export function HistoryDetail() {
   const navigate = useNavigate();
   const toast = useToast();
   const session = data?.session;
+  const caseFile = caseById(session?.caseId) ?? latenessCase;
+  const people = castFor(caseFile);
   const remove = async () => {
     setBusy(true);
     try {
@@ -40,7 +44,8 @@ export function HistoryDetail() {
       {loading && <><Skeleton height={48} width="60%" /><Skeleton height={128} radius={40} /><Skeleton height={380} radius={40} /></>}
       {session && (
         <>
-          <Rise as="h1">{dayAndTime(session.startedAt)}</Rise>
+          <Rise as="h1">{caseFile.title}</Rise>
+          <p>{dayAndTime(session.startedAt)}</p>
           <Glass as="dl" className="panel figures">
             <div><dt>Length</dt><dd>{clock(session.durationMs)}</dd></div>
             <div><dt>Spoke over the witness</dt><dd>{session.interruptions}</dd></div>
@@ -50,7 +55,7 @@ export function HistoryDetail() {
             <header className="panel-head"><h2>Where the time went</h2><span>{reached(session)}</span></header>
             <ol className="timeline">
               {session.stages.map(({ stage, ms }, i) => {
-                const who = PEOPLE[STAGES.find((s) => s.id === stage)?.who ?? 'guide'];
+                const who = people[STAGES.find((s) => s.id === stage)?.who ?? 'guide'];
                 return (
                   <li key={i} className={who.className}>
                     <span>{stageName(stage)}<small>{who.name}</small></span>
@@ -62,7 +67,7 @@ export function HistoryDetail() {
             </ol>
           </Glass>
           <div className="actions">
-            <Button to="/practice" arrow>Practice again</Button>
+            <Button to={practiceLink(caseFile)} arrow>Practice again</Button>
             <Button look="soft" onClick={() => setAsking(true)}><Trash2 size={16} aria-hidden="true" /> Delete</Button>
           </div>
           <Dialog title="Delete this practice?" open={asking} onClose={() => setAsking(false)}>

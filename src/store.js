@@ -43,13 +43,18 @@ const TABLES = [
   'CREATE INDEX IF NOT EXISTS logins_by_user ON logins(user_id)',
 ];
 
-// Added after the first accounts were made, so those have no username and an unchecked email.
+// Columns added since the first version. Each step runs if its probe finds a column missing.
 const ADDED = [
-  'ALTER TABLE users ADD COLUMN username TEXT',
-  'ALTER TABLE users ADD COLUMN google_id TEXT',
-  'ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0',
-  'CREATE UNIQUE INDEX users_by_username ON users(username)',
-  'CREATE UNIQUE INDEX users_by_google ON users(google_id)',
+  // The first accounts have no username and an unchecked email.
+  ['SELECT username, google_id, email_verified FROM users LIMIT 0', [
+    'ALTER TABLE users ADD COLUMN username TEXT',
+    'ALTER TABLE users ADD COLUMN google_id TEXT',
+    'ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0',
+    'CREATE UNIQUE INDEX users_by_username ON users(username)',
+    'CREATE UNIQUE INDEX users_by_google ON users(google_id)',
+  ]],
+  // The first practices were all the lateness case.
+  ['SELECT case_id FROM sessions LIMIT 0', ["ALTER TABLE sessions ADD COLUMN case_id TEXT NOT NULL DEFAULT 'lakeside-lateness'"]],
 ];
 
 /**
@@ -80,11 +85,13 @@ export class Store {
 
   async #prepare() {
     await this.#db.batch(TABLES, 'write');
-    try {
-      await this.#db.execute('SELECT username, google_id, email_verified FROM users LIMIT 0');
-    } catch (error) {
-      if (!/no such column/i.test(error.message)) throw error;
-      await this.#db.batch(ADDED, 'write');
+    for (const [probe, statements] of ADDED) {
+      try {
+        await this.#db.execute(probe);
+      } catch (error) {
+        if (!/no such column/i.test(error.message)) throw error;
+        await this.#db.batch(statements, 'write');
+      }
     }
   }
 
@@ -232,11 +239,12 @@ export class Store {
   }
 
   /** Returns the practice's id, or null if the account was deleted during it. */
-  async addSession(userId, { startedAt, durationMs, completed, interruptions, retried, stages }) {
+  async addSession(userId, { caseId, startedAt, durationMs, completed, interruptions, retried, stages }) {
     const id = randomUUID();
     const { rowsAffected } = await this.#run(
-      'INSERT INTO sessions SELECT ?, id, ?, ?, ?, ?, ?, ? FROM users WHERE id = ?',
-      id, startedAt, durationMs, Number(completed), interruptions, Number(retried), JSON.stringify(stages), userId,
+      `INSERT INTO sessions (id, user_id, case_id, started_at, duration_ms, completed, interruptions, retried, stages)
+       SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ?`,
+      id, caseId, startedAt, durationMs, Number(completed), interruptions, Number(retried), JSON.stringify(stages), userId,
     );
     return rowsAffected ? id : null;
   }
@@ -259,10 +267,12 @@ export class Store {
 
 const toSession = (row) => ({
   id: row.id,
+  caseId: row.case_id,
   startedAt: row.started_at,
   durationMs: row.duration_ms,
   completed: Boolean(row.completed),
   interruptions: row.interruptions,
   retried: Boolean(row.retried),
-  stages: JSON.parse(row.stages),
+  // This part had another name when every case was about warnings.
+  stages: JSON.parse(row.stages).map((s) => (s.stage === 'warnings' ? { ...s, stage: 'key_question' } : s)),
 });

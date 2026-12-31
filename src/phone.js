@@ -1,11 +1,11 @@
-import { latenessCase } from './case.js';
 import { Hearing, isStop } from './hearing.js';
 
 // Google voices listed in Twilio's text-to-speech docs. Each speaker needs to sound like a different person.
 export const VOICES = {
   guide: 'en-US-Chirp3-HD-Aoede',
   referee: 'en-US-Chirp3-HD-Charon',
-  employer: 'en-US-Chirp3-HD-Kore',
+  woman: 'en-US-Chirp3-HD-Kore', // the employer's witness, depending on the case
+  man: 'en-US-Chirp3-HD-Puck',
 };
 
 export const TIMING = {
@@ -41,7 +41,6 @@ export class PhoneCall {
     this.#log = log;
     this.#timing = { ...TIMING, ...timing };
     this.#hearing = new Hearing({
-      caseFile: latenessCase,
       model,
       onFallback: (what, error) => log('fallback', what, error.status ?? error.name),
     });
@@ -110,7 +109,7 @@ export class PhoneCall {
     let characters = 0;
     for (const { speaker, text } of lines) {
       if (speaker !== this.#voice) {
-        this.#send({ type: 'config', language: { code: 'en-US', voice: VOICES[speaker] } });
+        this.#send({ type: 'config', language: { code: 'en-US', voice: VOICES[speaker] ?? VOICES[this.#hearing.caseFile.employer.voice] } });
         this.#voice = speaker;
       }
       const token = text.replace(/[<>*_#]/g, '');

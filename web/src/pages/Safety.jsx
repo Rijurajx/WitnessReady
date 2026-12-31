@@ -9,11 +9,11 @@ const DATA = [
   ['Account details', 'Our online database, run by Turso: name, username, email, and a scrambled version of your password', 'Until you delete your account'],
   ['Email code', 'Brevo, a mail service, gets your email address to deliver your sign-up code', 'WitnessReady deletes an unfinished sign-up after it expires. Brevo keeps its own delivery records'],
   ['Google sign-in', 'If you choose it, Google tells us your name, email and a Google account number', 'Until you delete your account. We never see your Google password'],
-  ['Practice history', 'The same database: date, length, parts reached, and how often you spoke over the witness', 'Until you delete it. Guests have none'],
+  ['Practice history', 'The same database: case, date, length, parts reached, and how often you spoke over the witness', 'Until you delete it. Guests have none'],
 ];
 
 const RULES = [
-  ['The employer can only say written lines', "Every sentence Ms. Carter speaks was written before the call. Built-in rules answer common questions, and AI may choose between her written answers. It can’t write new ones."],
+  ['The employer can only say written lines', "Every sentence the employer speaks was written before the call. Built-in rules answer common questions, and AI may choose between the written answers. It can’t write new ones."],
   ['Every line has a source', 'Each employer line is labeled with where it came from. Code blocks any line that has no label.'],
   ["The referee can’t add facts", "Follow-up questions are checked before they’re spoken. One that brings up a date, time or number nobody mentioned is replaced with a standard question."],
   ['Feedback has to quote you', "Each point must contain your exact words. Checks also block common legal-advice and prediction wording, though they can’t catch every phrasing."],
@@ -54,7 +54,7 @@ export function Safety() {
           <Glass className="panel notice">
             <h2>What this is not</h2>
             <p>WitnessReady is not a law firm, a lawyer or a state agency. No lawyer has reviewed the practice yet, and real hearings can go differently. Never share your real case, Social Security number or claimant ID here. For advice about a real appeal, contact a lawyer or legal aid office.</p>
-            <Button to="/practice" arrow>Practice with the made-up case</Button>
+            <Button to="/practice" arrow>Practice with a made-up case</Button>
           </Glass>
         </section>
       </div>

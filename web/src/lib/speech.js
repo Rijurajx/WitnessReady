@@ -14,20 +14,23 @@ const SLOWEST_MS = 120; // per character; some browsers never report the end of 
 const CAST = {
   guide: { wishes: [/samantha/i, /google us english/i, /aria/i, /jenny/i], pitch: 1.05, rate: 1.02 },
   referee: { wishes: [/google uk english male/i, /daniel/i, /guy/i, /davis/i, /alex/i], pitch: 0.8, rate: 0.96 },
-  employer: { wishes: [/google uk english female/i, /karen/i, /moira/i, /michelle/i, /zira/i], pitch: 1.15, rate: 1 },
+  // The employer's witness, depending on the case. Few devices have a second man's voice, so the last wishes are the referee's.
+  woman: { wishes: [/google uk english female/i, /karen/i, /moira/i, /michelle/i, /zira/i], pitch: 1.15, rate: 1 },
+  man: { wishes: [/rishi/i, /aaron/i, /\bmark\b/i, /fred/i, /google uk english male/i, /daniel/i, /david/i], pitch: 1.2, rate: 1.06 },
 };
 
-function voiceFor(speaker) {
+function voiceFor(part) {
   const english = synth.getVoices().filter((voice) => voice.lang.startsWith('en'));
-  for (const wish of CAST[speaker].wishes) {
+  for (const wish of CAST[part].wishes) {
     const voice = english.find((v) => wish.test(v.name));
     if (voice) return voice;
   }
-  return english[Object.keys(CAST).indexOf(speaker) % (english.length || 1)] ?? null;
+  return english[Object.keys(CAST).indexOf(part) % (english.length || 1)] ?? null;
 }
 
-/** Says one line. Returns { done, cancel }; `done` resolves when the line ends or is cancelled. */
-export function say({ speaker, text }, { sound }) {
+/** Says one line. `witness` is 'woman' or 'man'. Returns { done, cancel }; `done` resolves when the line ends or is cancelled. */
+export function say({ speaker, text }, { sound, witness }) {
+  const part = speaker === 'employer' ? witness : speaker;
   let finish;
   let timer;
   const done = new Promise((resolve) => (finish = resolve));
@@ -36,11 +39,11 @@ export function say({ speaker, text }, { sound }) {
     timer = setTimeout(finish, 700 + text.length * READING_MS);
   };
   if (sound && canSpeak) {
-    const { pitch, rate } = CAST[speaker];
+    const { pitch, rate } = CAST[part];
     const utterance = new SpeechSynthesisUtterance(text);
     let started = false;
     Object.assign(utterance, {
-      voice: voiceFor(speaker),
+      voice: voiceFor(part),
       lang: 'en-US',
       pitch,
       rate,

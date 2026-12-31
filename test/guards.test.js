@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertEmployerLine, isSafeFeedback, isSafeFollowUp, specifics } from '../src/guards.js';
-import { latenessCase } from '../src/case.js';
+import { CASES } from '../src/cases/index.js';
 
 test('blocks employer lines without a valid source', () => {
   assert.throws(() => assertEmployerLine({ text: 'You were warned in March.' }));
@@ -16,10 +16,11 @@ test('generic challenges may ask but never claim', () => {
   assert.throws(() => assertEmployerLine(line('You were warned in March. Do you deny it?')));
 });
 
-test('every line in the case is labeled fictional', () => {
-  const { testimony, answers } = latenessCase.employer;
-  for (const line of [...testimony, ...answers]) {
-    assert.equal(assertEmployerLine(line).source, 'fictional_case');
+test('every employer line in every case is labeled fictional', () => {
+  for (const { employer } of CASES) {
+    for (const line of [employer.crossQuestion, ...employer.testimony, ...employer.answers]) {
+      assert.equal(assertEmployerLine(line).source, 'fictional_case');
+    }
   }
 });
 

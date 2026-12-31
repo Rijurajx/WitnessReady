@@ -2,6 +2,7 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { sameOrigin } from './api.js';
 import { BrowserPractice } from './browser-practice.js';
+import { caseById, latenessCase } from './cases/index.js';
 import { RateLimit, clientAddress } from './limits.js';
 
 const SECURITY_HEADERS = {
@@ -36,9 +37,11 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     socket.on('error', () => {});
     const refuse = (status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
     if (req.url === '/call' && phoneLine) return phoneLine.upgrade(req, socket, head, refuse);
-    if (req.url !== '/api/practice' || !createModel) return refuse('404 Not Found');
+    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+    const caseFile = searchParams.has('case') ? caseById(searchParams.get('case')) : latenessCase;
+    if (pathname !== '/api/practice' || !caseFile || !createModel) return refuse('404 Not Found');
     if (!sameOrigin(req)) return refuse('403 Forbidden');
-    sockets.handleUpgrade(req, socket, head, (ws) => practice(ws, req));
+    sockets.handleUpgrade(req, socket, head, (ws) => practice(ws, req, caseFile));
   });
 
   function finish(room) {
@@ -48,7 +51,7 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     room.saved.then(() => saving.delete(room.saved));
   }
 
-  function practice(ws, req) {
+  function practice(ws, req, caseFile) {
     ws.on('error', (error) => log('socket error', error.code ?? error.name));
     const send = (message) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(message));
     const turnAway = (reason) => {
@@ -61,6 +64,7 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
     // Looked up in the background, so a slow or broken database never delays a hearing.
     const user = Promise.resolve(api?.userFor(req)).catch((error) => log('sign-in lookup failed', error.name));
     const room = new BrowserPractice({
+      caseFile,
       send: (message) => {
         send(message);
         if (message.type === 'ended') ws.close();

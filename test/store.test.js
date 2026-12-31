@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createClient } from '@libsql/client';
 import WebSocket from 'ws';
 import { createApi } from '../src/api.js';
 import { clientAddress } from '../src/limits.js';
@@ -10,7 +14,7 @@ import { createServer } from '../src/server.js';
 import { Store } from '../src/store.js';
 import { fakeTurso } from './support/fake-turso.js';
 
-const PRACTICE = { startedAt: 1_798_650_000_000, durationMs: 90_000, completed: true, interruptions: 2, retried: false, stages: [{ stage: 'account', ms: 90_000 }] };
+const PRACTICE = { caseId: 'bluebird-hours', startedAt: 1_798_650_000_000, durationMs: 90_000, completed: true, interruptions: 2, retried: false, stages: [{ stage: 'account', ms: 90_000 }] };
 const person = (email) => ({ email, name: 'Sam', passwordHash: 'p', recoveryHash: 'r1' });
 
 for (const place of ['memory', 'Turso']) {
@@ -44,6 +48,24 @@ for (const place of ['memory', 'Turso']) {
     assert.equal((await store.sessions(eve)).length, 1);
   });
 }
+
+test('older databases gain the case column without losing practices', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'witnessready-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const url = `file:${join(dir, 'old.db')}`;
+  const before = new Store({ url });
+  const sam = await before.addUser(person('sam@example.com'));
+  await before.addSession(sam, { ...PRACTICE, stages: [{ stage: 'warnings', ms: 5 }] });
+  before.close();
+  const db = createClient({ url });
+  await db.execute('ALTER TABLE sessions DROP COLUMN case_id');
+  db.close();
+  const after = new Store({ url });
+  t.after(() => after.close());
+  const [session] = await after.sessions(sam);
+  assert.equal(session.caseId, 'lakeside-lateness');
+  assert.deepEqual(session.stages, [{ stage: 'key_question', ms: 5 }]);
+});
 
 test('recovers when Turso was down at startup', async (t) => {
   const turso = await fakeTurso(t);

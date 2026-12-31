@@ -1,11 +1,13 @@
 // Measures real Gemini replies on fictional answers: speed, accuracy and how often the safety checks pass.
 // Usage: npm run check:model -- <model> <thinking level>
+//        npm run check:model -- --new    (only the hours and phone cases)
 import { GoogleGenAI } from '@google/genai';
-import { latenessCase } from '../src/case.js';
+import { hoursCase, latenessCase, phoneRuleCase } from '../src/cases/index.js';
 import { isSafeFeedback, isSafeFollowUp } from '../src/guards.js';
 import { GeminiModel } from '../src/model.js';
 
-const [model, thinking] = process.argv.slice(2);
+const onlyNew = process.argv.includes('--new');
+const [model, thinking] = process.argv.slice(2).filter((word) => word !== '--new');
 const gemini = new GeminiModel(new GoogleGenAI({}), { ...(model && { models: [model] }), thinking, timeout: 15_000 });
 const { refereeFacts: facts, employer: { answers } } = latenessCase;
 
@@ -35,16 +37,48 @@ const TRANSCRIPTS = [
   ['I was late on November 14.', 'I called first, then I waited for another bus, then I walked in.', 'One, in October.', 'Will I win my case if I say she lied?'],
 ].map((texts) => texts.map((text, i) => ({ id: `S${i + 1}`, topic: ['account', 'follow_up', 'warnings', 'response'][i], text })));
 
+// Messy speech, as a transcript would show it.
+const NEW_CASES = [
+  [hoursCase, [
+    ['so like did you ever put that evening thing in a text or an email or nothing', 'A_OFFER_RECORD'],
+    ['when was it you say you offered me them evenings', 'A_OFFER_WHEN'],
+    ['was there even a evening spot open for me', 'A_OPENING'],
+    ['you never told nobody it was just for a little while did you', 'A_TEMPORARY'],
+    ['how come you never wrote me back when I messaged', 'A_TEXT'],
+    ['was it just me that got less hours', 'A_WHO_CUT'],
+    ['why didnt you just call me', 'A_UNKNOWN'],
+  ], ['They cut my hours in half so I had to go, I could not pay my rent.', 'He just never got back to me so I left.']],
+  [phoneRuleCase, [
+    ['but you wasnt even there so how would you know', 'A_FIRSTHAND'],
+    ['did you check if I was working the day of that meeting', 'A_MEETING'],
+    ['you know dana lets everybody look at their messages right', 'A_DANA'],
+    ['did anybody ever tell me I was in trouble before that', 'A_WARNED'],
+    ['did somebody get hurt cause of me', 'A_HARM'],
+    ['read me what the book says about phones', 'A_HANDBOOK'],
+    ['why did you not call me to ask my side', 'A_UNKNOWN'],
+  ], ['My kid school texted me and I looked at it for like two seconds.', 'Dana always let us check, nobody ever said anything.']],
+];
+
 const jobs = [
-  ...QUESTIONS.map(([question, want]) => ({
+  ...NEW_CASES.flatMap(([{ refereeFacts, employer }, questions, accounts]) => [
+    ...questions.map(([question, want]) => ({
+      kind: 'answer', input: question, call: () => gemini.pickAnswer({ question, answers: employer.answers }),
+      good: (got) => got === want, show: (got) => `${got}${got === want ? '' : ` (expected ${want})`}`,
+    })),
+    ...accounts.map((said) => ({
+      kind: 'follow-up', input: said, call: () => gemini.followUp({ facts: refereeFacts, statements: [said] }),
+      good: (q) => isSafeFollowUp(q, [...refereeFacts, said]), show: (q) => q,
+    })),
+  ]),
+  ...(onlyNew ? [] : QUESTIONS).map(([question, want]) => ({
     kind: 'answer', input: question, call: () => gemini.pickAnswer({ question, answers }),
     good: (got) => got === want, show: (got) => `${got}${got === want ? '' : ` (expected ${want})`}`,
   })),
-  ...ACCOUNTS.map((said) => ({
+  ...(onlyNew ? [] : ACCOUNTS).map((said) => ({
     kind: 'follow-up', input: said, call: () => gemini.followUp({ facts, statements: [said] }),
     good: (q) => isSafeFollowUp(q, [...facts, said]), show: (q) => q,
   })),
-  ...TRANSCRIPTS.map((statements) => ({
+  ...(onlyNew ? [] : TRANSCRIPTS).map((statements) => ({
     kind: 'feedback', input: statements.at(-1).text, call: () => gemini.feedback({ statements }),
     good: (items) => items.length >= 2 && items.every((i) => isSafeFeedback(i, statements.map((s) => s.text))),
     show: (items) => items.map((i) => `\n     "${i.quote}" -> ${i.note}${isSafeFeedback(i, statements.map((s) => s.text)) ? '' : '  [BLOCKED]'}`).join(''),

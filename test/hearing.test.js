@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latenessCase } from '../src/case.js';
+import { CASES, latenessCase } from '../src/cases/index.js';
 import { Hearing } from '../src/hearing.js';
 import { OfflineModel } from '../src/model.js';
 
 const ACCOUNT = 'I was fired on November 14 because my bus broke down and I got in at 9:25.';
-const TO_RESPONSE = ['yes', 'ready', 'I do', ACCOUNT, 'I called the store at 8:50.', 'One written warning, on October 6.', ''];
+const TO_RESPONSE = ['yes', 'ready', 'I do', ACCOUNT, 'I called the store at 8:50.', 'One written warning, on October 6.', 'No, that bus is the only way.', ''];
 const TO_QUESTION = [...TO_RESPONSE, 'We talked on October 28, but only about the holiday schedule.'];
 
-function setup(overrides = {}) {
+function setup(overrides = {}, caseFile = latenessCase) {
   const fallbacks = [];
   const model = Object.assign(new OfflineModel(), overrides);
-  const hearing = new Hearing({ caseFile: latenessCase, model, onFallback: (what) => fallbacks.push(what) });
+  const hearing = new Hearing({ caseFile, model, onFallback: (what) => fallbacks.push(what) });
   hearing.start();
   return { hearing, fallbacks };
 }
@@ -24,8 +24,7 @@ const textOf = (lines) => lines.map((l) => l.text).join('\n');
 
 test('plays a full hearing, then clears the transcript', async () => {
   const { hearing, fallbacks } = setup();
-  const feedback = await play(hearing, [...TO_QUESTION, 'Did you write down the October 28 warning?']);
-  assert.match(textOf(feedback), /I did not write it down/);
+  const feedback = await play(hearing, [...TO_QUESTION, 'Did you write down the October 28 warning?', 'no', 'Nothing to add.']);
   assert.match(textOf(feedback), /You said: "/);
   assert.equal(hearing.stage, 'retry');
   const end = await play(hearing, ['yes', 'I only got one warning, on October 6.']);
@@ -53,7 +52,7 @@ test('saying no at the start ends the session', async () => {
 });
 
 test('stop works at every stage and clears the transcript', async () => {
-  const inputs = [...TO_QUESTION, 'no'];
+  const inputs = [...TO_QUESTION, 'no', 'no'];
   for (let n = 0; n <= inputs.length; n++) {
     const { hearing } = setup();
     await play(hearing, inputs.slice(0, n));
@@ -81,7 +80,7 @@ test('interrupting the employer is noted in feedback', async () => {
   const { hearing } = setup();
   const lines = await play(hearing, [...TO_RESPONSE.slice(0, -1), 'That is not true!']);
   assert.match(textOf(lines), /Please wait/);
-  const feedback = await play(hearing, ['That talk was about the schedule.', 'no']);
+  const feedback = await play(hearing, ['That talk was about the schedule.', 'no', 'no']);
   assert.match(textOf(feedback), /spoke while the employer was testifying/);
 });
 
@@ -92,11 +91,66 @@ test('an invented follow-up is replaced', async () => {
   assert.deepEqual(fallbacks, ['follow-up']);
 });
 
-test('the employer can only say pre-written lines', async () => {
-  const { hearing } = setup({ pickAnswer: async () => 'You stole from the store.' });
-  const lines = await play(hearing, [...TO_QUESTION, 'Why did you fire me?']);
-  const scripted = [...latenessCase.employer.testimony, ...latenessCase.employer.answers].map((l) => l.text);
-  for (const line of lines.filter((l) => l.speaker === 'employer')) assert.ok(scripted.includes(line.text));
+test('the employer can only say pre-written lines, in every case', async () => {
+  for (const caseFile of CASES) {
+    const { testimony, answers, crossQuestion } = caseFile.employer;
+    const scripted = [...testimony, ...answers, crossQuestion].map((l) => l.text);
+    const { hearing } = setup({ pickAnswer: async () => 'You stole from the store.' }, caseFile);
+    const spoken = [];
+    for (const input of ['yes', 'ready', 'I do', 'It just ended.', 'One day.', 'I am not sure.', 'I do not know.', '', 'I see it differently.', 'Why did you fire me?', 'no', 'no', 'no']) {
+      spoken.push(...(await hearing.hear(input)));
+    }
+    assert.ok(hearing.done);
+    const employer = spoken.filter((l) => l.speaker === 'employer');
+    assert.deepEqual(employer.map((l) => l.text), [crossQuestion, ...testimony, answers.at(-1)].map((l) => l.text));
+    for (const line of employer) assert.ok(scripted.includes(line.text) && line.source === 'fictional_case');
+  }
+});
+
+test('the employer gets one question, and the caller up to three', async () => {
+  const { hearing } = setup();
+  const asked = await play(hearing, TO_RESPONSE.slice(0, 6));
+  assert.equal(hearing.stage, 'cross_question');
+  assert.deepEqual(asked.map((l) => l.speaker), ['referee', 'employer']);
+  await play(hearing, [...TO_RESPONSE.slice(6), 'We only talked about the holiday schedule.']);
+  assert.match(textOf(await hearing.hear('yes')), /Go ahead and ask/);
+  assert.match(textOf(await hearing.hear('Was anyone else in the room?')), /two of us in my office.\n.*another question/);
+  assert.match(textOf(await hearing.hear('No, but did you write down the second warning?')), /did not write it down/);
+  const last = await hearing.hear('What is the rule about being late?');
+  assert.equal(hearing.stage, 'closing');
+  assert.match(textOf(last), /clocked in.*\n.*anything you would like to add/);
+});
+
+test('there are several ways to say "no more questions"', async () => {
+  for (const words of ['No.', 'No, thank you.', "That's all.", 'I’m done', 'No, I don’t have any questions for her right now.', 'None.']) {
+    const { hearing } = setup();
+    await play(hearing, [...TO_QUESTION, words]);
+    assert.equal(hearing.stage, 'closing', words);
+  }
+});
+
+test('the caller gets a final word', async () => {
+  const { hearing } = setup();
+  await play(hearing, [...TO_QUESTION, 'no']);
+  assert.match(textOf(await hearing.hear('yes')), /Go ahead/);
+  assert.equal(hearing.stage, 'closing');
+  assert.match(textOf(await hearing.hear('I always called when I was going to be late.')), /ends the practice hearing/);
+  assert.equal(hearing.stage, 'retry');
+});
+
+test('without a case, the caller chooses one', async () => {
+  const picks = { 'Lateness.': 0, 'the first one': 0, 'number two': 1, 'the second one': 1, 'Um, hours please': 1, 'The phone one': 2, 3: 2, 'I was accused of breaking a rule': 2 };
+  for (const [words, index] of Object.entries(picks)) {
+    const { hearing } = setup({}, null);
+    assert.match(textOf(await hearing.hear('yes')), /Say lateness.*Say hours.*Say phone/);
+    const lines = await hearing.hear(words);
+    assert.equal(hearing.caseFile, CASES[index], words);
+    assert.equal(lines[0].text, CASES[index].briefing);
+  }
+  const { hearing } = setup({}, null);
+  await play(hearing, ['yes', 'lateness or hours']);
+  assert.equal(hearing.stage, 'choose');
+  assert.match(textOf(await hearing.hear('bananas')), /did not catch/);
 });
 
 test('model failures never break the hearing', async () => {
@@ -104,16 +158,17 @@ test('model failures never break the hearing', async () => {
     throw new Error('offline');
   };
   const { hearing, fallbacks } = setup({ followUp: fail, pickAnswer: fail, feedback: fail });
-  const lines = await play(hearing, [...TO_QUESTION, 'I want to know who else was present']);
+  const answer = await play(hearing, [...TO_QUESTION, 'I want to know who else was present']);
+  assert.match(textOf(answer), /just the two of us/); // keyword rules still find the right answer
+  const lines = await play(hearing, ['no', 'no']);
   assert.equal(hearing.stage, 'retry');
-  assert.match(textOf(lines), /just the two of us/); // keyword rules still find the right answer
   assert.match(textOf(lines), /You said: "/);
   assert.deepEqual(fallbacks.sort(), ['employer answer', 'feedback', 'follow-up']);
 });
 
 test('unsafe feedback is dropped', async () => {
   const { hearing } = setup({ feedback: async () => [{ quote: 'I never got warned', note: 'You will win.' }] });
-  assert.doesNotMatch(textOf(await play(hearing, [...TO_QUESTION, 'no'])), /win|never got warned/);
+  assert.doesNotMatch(textOf(await play(hearing, [...TO_QUESTION, 'no', 'no'])), /win|never got warned/);
 });
 
 test('common questions skip the model; unusual ones use it', async () => {

@@ -9,7 +9,7 @@ import { VOICES } from '../../src/phone.js';
 
 export const AUTH_TOKEN = 'test-token';
 export const PUBLIC_URL = 'https://practice.example.com';
-const SPEAKERS = Object.fromEntries(Object.entries(VOICES).map(([speaker, voice]) => [voice, speaker]));
+const SPEAKERS = Object.fromEntries(Object.entries(VOICES).map(([speaker, voice]) => [voice, speaker === 'woman' || speaker === 'man' ? 'employer' : speaker]));
 
 export const sign = (url, params = {}) => twilio.getExpectedTwilioSignature(AUTH_TOKEN, url, params);
 
@@ -39,6 +39,7 @@ export class FakeCall {
   ended = false; // our app sent "end"
   closed = false;
   #speaker = 'guide';
+  #voice = VOICES.guide;
   #waiting = [];
 
   static async dial(port, { signature = sign('wss://practice.example.com/call'), onLine } = {}) {
@@ -103,10 +104,14 @@ export class FakeCall {
     } catch (error) {
       this.errors.push(error.message);
     }
-    if (message.type === 'config') this.#speaker = SPEAKERS[message.language?.voice];
+    if (message.type === 'config') {
+      this.#voice = message.language?.voice;
+      this.#speaker = SPEAKERS[this.#voice];
+    }
     if (message.type === 'text') {
       const line = { speaker: this.#speaker, text: message.token, interruptible: message.interruptible };
       this.heard.push(line);
+      if (line.speaker === 'employer') this.employerVoice = this.#voice;
       this.onLine?.(line);
     }
     if (message.type === 'end') {

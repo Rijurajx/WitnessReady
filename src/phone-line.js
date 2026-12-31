@@ -1,8 +1,14 @@
 import twilio from 'twilio';
 import { WebSocketServer } from 'ws';
+import { CASES } from './cases/index.js';
 import { PhoneCall, VOICES } from './phone.js';
 
 const MAX_BODY = 20_000;
+// Words the speech recognition should expect.
+const HINTS = [
+  ...CASES.flatMap(({ player, employer, choice }) => [choice.say, player.first, employer.name]),
+  'Lakeside Grocery', 'Bluebird Laundry', 'Northline Parcel', 'Dana', 'holiday schedule', 'evening shifts', 'handbook', 'written warning', 'verbal warning', 'swear', 'affirm',
+].join(',');
 
 /** The instructions Twilio follows when a call arrives. */
 function callInstructions(socketUrl) {
@@ -18,7 +24,7 @@ function callInstructions(socketUrl) {
     turnDetection: true,
     turnMinSilence: 800, // people pause while giving testimony
     speechTimeout: 3000,
-    hints: 'Ms. Carter,Jordan,Lakeside Grocery,holiday schedule,written warning,verbal warning,swear,affirm',
+    hints: HINTS,
     events: 'speaker-events',
   });
   return response.toString();

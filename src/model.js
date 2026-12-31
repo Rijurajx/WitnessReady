@@ -98,17 +98,9 @@ export class OfflineModel {
     return null; // the hearing uses its standard follow-up
   }
 
-  async pickAnswer({ question }) {
+  async pickAnswer({ question, answers }) {
     const q = question.toLowerCase();
-    const rules = [
-      [/(writ|wrote|document|record|sign|proof|paper).*(second|october 28|28th|verbal)|(second|october 28|28th|verbal).*(writ|wrote|document|record|sign|proof|paper)/, 'A_SECOND_WARNING_RECORD'],
-      [/witness|anyone else|who else|present|in the room/, 'A_WITNESS'],
-      [/holiday|schedule|october 28|28th/, 'A_OCT_28_TOPIC'],
-      [/\bbus\b|call(ed)?\b|phone/, 'A_PHONE_CALL'],
-      [/october 6|first warning|written warning/, 'A_FIRST_WARNING'],
-      [/policy|rule/, 'A_POLICY'],
-    ];
-    return rules.find(([pattern]) => pattern.test(q))?.[1] ?? 'A_UNKNOWN';
+    return answers.find((answer) => answer.loose?.test(q))?.id ?? 'A_UNKNOWN';
   }
 
   async feedback({ statements }) {
@@ -122,7 +114,7 @@ export class OfflineModel {
       if (guess) items.push({ quote: guess[0], note: 'That sounded like a guess. Make it clear which parts you know and which you do not.' });
       else if (heard) items.push({ quote: heard[0], note: 'That was something you heard from another person. Separate it from what you saw or did yourself.' });
       else if (s.text.split(/\s+/).length > 70) add(s, 'That answer was long. Try giving the main point first, then the details.');
-      else if (s.topic !== 'follow_up' && !dated.test(s.text)) add(s, 'You did not give a date there. Dates help a listener follow the order of events.');
+      else if (['account', 'response'].includes(s.topic) && !dated.test(s.text)) add(s, 'You did not give a date there. Dates help a listener follow the order of events.');
     }
     const clear = statements.find((s) => dated.test(s.text));
     if (clear) add(clear, 'You were specific about when things happened, which made that easy to follow.');

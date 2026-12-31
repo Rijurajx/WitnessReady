@@ -31,8 +31,8 @@ async function setup(t, options = {}) {
       if (set) cookie = set.split(';')[0];
       return { status: response.status, set, ...(await response.json()) };
     };
-    const practice = async (headers = {}) => {
-      const ws = new WebSocket(`ws://${host}/api/practice`, { headers: { origin: `http://${host}`, cookie, ...headers } });
+    const practice = async (headers = {}, query = '') => {
+      const ws = new WebSocket(`ws://${host}/api/practice${query}`, { headers: { origin: `http://${host}`, cookie, ...headers } });
       const inbox = [];
       let wake = () => {};
       ws.on('message', (data) => (inbox.push(JSON.parse(data)), wake()));
@@ -52,8 +52,8 @@ async function setup(t, options = {}) {
 
 async function toTestimony(room) {
   await room.next();
-  for (const text of ['yes', 'ready', 'I do', 'My bus broke down on November 14.', 'I called at 8:50.']) await room.say(text);
-  return room.say('One written warning, on October 6.');
+  for (const text of ['yes', 'ready', 'I do', 'My bus broke down on November 14.', 'I called at 8:50.', 'One written warning, on October 6.']) await room.say(text);
+  return room.say('No, only the bus.');
 }
 
 test('sign up, sign out and sign in', async (t) => {
@@ -143,8 +143,9 @@ test('a finished practice is saved without the caller\'s words', async (t) => {
   assert.match(after.lines[0].text, /Please wait/);
   assert.equal(after.stage, 'response');
   await room.say('We only talked about the holiday schedule.');
-  const feedback = await room.say('Was anyone else there?');
-  assert.equal(feedback.lines[0].source, 'fictional_case');
+  assert.equal((await room.say('Was anyone else there?')).lines[0].source, 'fictional_case');
+  await room.say('no');
+  const feedback = await room.say('no');
   assert.equal(feedback.stage, 'retry');
   await room.say('no');
   const { type, summary } = await room.next();
@@ -154,7 +155,8 @@ test('a finished practice is saved without the caller\'s words', async (t) => {
 
   const { sessions } = await sam.call('GET', '/api/sessions');
   assert.equal(sessions.length, 1);
-  assert.deepEqual(sessions[0].stages.map((s) => s.stage), ['consent', 'briefing', 'oath', 'account', 'follow_up', 'warnings', 'employer_testimony', 'response', 'question', 'retry']);
+  assert.equal(sessions[0].caseId, 'lakeside-lateness');
+  assert.deepEqual(sessions[0].stages.map((s) => s.stage), ['consent', 'briefing', 'oath', 'account', 'follow_up', 'key_question', 'cross_question', 'employer_testimony', 'response', 'question', 'closing', 'retry']);
   assert.doesNotMatch(JSON.stringify(sessions), /bus|holiday|written/i);
 
   const eve = browser();
@@ -195,6 +197,17 @@ test('closing the page early keeps the practice, but not one that never began', 
   }
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].completed, false);
+});
+
+test('a visitor can choose the case, but not one that does not exist', async (t) => {
+  const { browser, host } = await setup(t);
+  const room = await browser().practice({}, '?case=northline-phone');
+  await room.next();
+  assert.match((await room.say('yes')).lines[0].text, /You are Casey Moreno/);
+  await room.say('stop');
+  assert.equal((await room.next()).summary.caseId, 'northline-phone');
+  const [error] = await once(new WebSocket(`ws://${host}/api/practice?case=nope`, { headers: { origin: `http://${host}` } }), 'error');
+  assert.match(error.message, /404/);
 });
 
 test('ends idle practices and turns people away when full', async (t) => {

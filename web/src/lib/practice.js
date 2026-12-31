@@ -17,7 +17,7 @@ export function usePractice() {
   const [micProblem, setMicProblem] = useState('');
 
   // The call runs outside React’s render cycle, so its live values sit in one ref.
-  const live = useRef({ socket: null, run: 0, speech: null, stopMic: null, timer: 0, stage: 'consent', phase: 'lobby', sound: true, mic: false, summary: null, finished: false }).current;
+  const live = useRef({ socket: null, run: 0, speech: null, stopMic: null, timer: 0, stage: 'consent', phase: 'lobby', sound: true, mic: false, summary: null, finished: false, caseFile: null }).current;
 
   const patch = useCallback((change) => {
     if (change.phase) live.phase = change.phase;
@@ -84,7 +84,7 @@ export function usePractice() {
         return { ...old, lines: [...old.lines, entry], current: entry };
       });
       patch({ phase: 'speaking' });
-      live.speech = say(line, { sound: live.sound });
+      live.speech = say(line, { sound: live.sound, witness: live.caseFile.employer.voice });
       await live.speech.done;
       if (live.run !== run) return;
     }
@@ -105,15 +105,16 @@ export function usePractice() {
     if (live.mic) startMic();
   }, [live, patch, startMic, transmit]);
 
-  const start = useCallback(() => {
+  const start = useCallback((caseFile) => {
     hush();
+    live.caseFile = caseFile;
     live.socket?.close();
     live.summary = null;
     live.finished = false;
     setDraft('');
     setState({ ...NOTHING, phase: 'connecting' });
     live.phase = 'connecting';
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/practice`);
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/practice?case=${caseFile.id}`);
     live.socket = socket;
     let refused = false;
     socket.onmessage = ({ data }) => {
@@ -136,6 +137,9 @@ export function usePractice() {
       patch({ phase: 'failed', problem: 'The connection dropped, so this practice ended. Your answers are cleared.', lines: [], current: null });
     };
   }, [hush, live, patch, perform]);
+
+  /** Back to choosing a case. */
+  const reset = useCallback(() => patch(NOTHING), [patch]);
 
   /** Jumps to the end of the line being spoken. */
   const skip = useCallback(() => live.speech?.cancel(), [live]);
@@ -167,5 +171,5 @@ export function usePractice() {
     socket?.close();
   }, [live, hush]);
 
-  return { ...state, sound, setSound, mic, setMic, hearing, micProblem, draft, setDraft, start, send, skip, leave };
+  return { ...state, sound, setSound, mic, setMic, hearing, micProblem, draft, setDraft, start, reset, send, skip, leave };
 }

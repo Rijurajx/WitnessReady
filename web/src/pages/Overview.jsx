@@ -9,7 +9,7 @@ import { useLoad } from '../lib/api.js';
 import { clock } from '../lib/format.js';
 import { STAGES } from '../lib/people.js';
 import { useScene } from '../lib/scene.js';
-import { Facts } from './CaseFile.jsx';
+import { CASES } from '../../../src/cases/index.js';
 
 const heardEmployer = (session) => session.stages.some((s) => s.stage === 'employer_testimony');
 const RECENT = 6;
@@ -41,7 +41,7 @@ function Widgets({ sessions }) {
       <div className="widgets">
         <Glass as="section" className="launch">
           <h2>{last ? 'Ready for another round?' : 'Your first hearing is waiting'}</h2>
-          <Voice count={10} active={Math.min(9, furthest)} />
+          <Voice count={STAGES.length} active={furthest} />
           <div className="launch-foot">
             <p className="big-figure"><strong>{finished}</strong> {finished === 1 ? 'hearing' : 'hearings'} finished</p>
             <Button to="/practice" size="large" arrow>Start a hearing</Button>
@@ -74,8 +74,8 @@ function Widgets({ sessions }) {
         </div>
       ) : (
         <Glass as="section" className="panel" delay={0.1}>
-          <header className="panel-head"><h2>Learn Jordan’s story first</h2><Link to="/dashboard/case">Open the case file</Link></header>
-          <Facts />
+          <header className="panel-head"><h2>Three cases to choose from</h2><Link to="/dashboard/case">Open the case files</Link></header>
+          <ul className="points">{CASES.map(({ id, title, summary }) => <li key={id}><h3>{title}</h3><p>{summary}</p></li>)}</ul>
         </Glass>
       )}
     </>

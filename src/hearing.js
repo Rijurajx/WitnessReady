@@ -1,17 +1,22 @@
 import { assertEmployerLine, isSafeFeedback, isSafeFollowUp } from './guards.js';
-import { instantAnswer } from './instant.js';
+import { CASES } from './cases/index.js';
+import { instantAnswer, isQuestion } from './instant.js';
 import { OfflineModel } from './model.js';
 
 const backup = new OfflineModel(); // keyword rules, used when the model is slow or fails
 
 const YES = /^(yes|yeah|yep|yup|sure|ok|okay|ready|i do|i swear|i affirm|i agree|go ahead|let'?s (go|start|begin))\b/i;
 const NO = /^(no|nope|nah|not (now|really|yet)|i don'?t|i do not|none|nothing)\b/i;
+const NO_MORE = /^(that'?s (all|it|everything)|that is (all|it|everything)|i'?m (done|good|finished|all set))\b/i;
 const NEGATED = /\b(not|don'?t|won'?t|can'?t)\b/i;
 const STOP = /^(please )?(stop|quit|exit|goodbye|bye|end (the )?(practice|call|hearing))( please)?[.!, ]*$/i;
 const FILLER = /^((um+|uh+|er+|well|oh|hello|hi)[,.]? +)+/i; // speech transcripts often start with these
 const REPEAT = /\b(repeat (that|the question|it)|say (that|it) again|what was the question|come again)\b|^(please )?(repeat|pardon|sorry|what)( please)?[.!? ]*$/i;
 
+const MAX_QUESTIONS = 3; // for the employer's witness
 const FALLBACK_FOLLOW_UP = 'What happened first, and what happened after that?';
+
+const CHOICES = CASES.map(({ choice }) => `Say ${choice.say}, ${choice.about}.`).join(' ');
 
 /**
  * Runs one practice hearing. Code owns the stages; the model only suggests a
@@ -19,6 +24,7 @@ const FALLBACK_FOLLOW_UP = 'What happened first, and what happened after that?';
  *
  * start() and hear(text) return the lines to speak: { speaker, text, source? }.
  * An empty string passed to hear() means the caller stayed silent.
+ * Without a `caseFile`, the guide asks the caller to choose one.
  */
 export class Hearing {
   #case;
@@ -26,16 +32,22 @@ export class Hearing {
   #onFallback;
   #statements = []; // the caller's testimony, word for word
   #interruptions = 0;
+  #questions = 0;
   #retried = false;
   #last = [];
-  #draft = null; // feedback being prepared while the caller asks their question
+  #draft = null; // feedback being prepared while the caller asks questions and closes
 
   stage = 'consent';
 
-  constructor({ caseFile, model, onFallback = () => {} }) {
+  constructor({ caseFile = null, model, onFallback = () => {} }) {
     this.#case = caseFile;
     this.#model = model;
     this.#onFallback = onFallback;
+  }
+
+  /** The chosen case, or null if the caller has not chosen yet. */
+  get caseFile() {
+    return this.#case;
   }
 
   get done() {
@@ -58,7 +70,7 @@ export class Hearing {
   }
 
   async hear(raw) {
-    const text = raw.trim().replace(FILLER, '');
+    const text = raw.trim().replace(/[’‘]/g, "'").replace(FILLER, ''); // phones type curly apostrophes
     if (this.done) return [];
     if (isStop(text)) return this.#finish('Okay, stopping here. This app has cleared your answers. Goodbye.');
 
@@ -73,8 +85,16 @@ export class Hearing {
     consent: (text) => {
       if (saysNo(text)) return this.#finish('No problem. Goodbye.');
       if (!saysYes(text)) return [guide('Please say yes to begin, or stop to end.')];
-      this.stage = 'briefing';
-      return [guide(this.#case.briefing), guide('Say ready when you want the hearing to start, or repeat to hear that again.')];
+      if (this.#case) return this.#brief();
+      this.stage = 'choose';
+      return [guide(`You can practice one of ${CASES.length} made-up cases. ${CHOICES}`)];
+    },
+
+    choose: (text) => {
+      const chosen = CASES.filter(({ choice }) => choice.match.test(text));
+      if (chosen.length !== 1) return [guide(`I did not catch which case. ${CHOICES}`)];
+      [this.#case] = chosen;
+      return this.#brief();
     },
 
     briefing: (text) => {
@@ -84,7 +104,8 @@ export class Hearing {
       return [
         referee(
           `This is a practice hearing. I am the simulated referee. Also on the line is ${name}, ${role}. ` +
-            'I will question you first, and then the employer. Please do not interrupt each other. ' +
+            `${this.#case.referee.issue} ` +
+            'I will question you first, and then the employer. You can each question the other. Please do not interrupt. ' +
             'For practice, do you swear or affirm that your testimony will be the truth?',
         ),
       ];
@@ -93,7 +114,7 @@ export class Hearing {
     oath: (text) => {
       if (!saysYes(text)) return [referee('I need a yes or no. Do you swear or affirm to tell the truth?')];
       this.stage = 'account';
-      return [referee('Thank you. In your own words, why did your job at Lakeside Grocery end?')];
+      return [referee(`Thank you. ${this.#case.referee.account}`)];
     },
 
     account: async (text) => {
@@ -104,15 +125,22 @@ export class Hearing {
 
     follow_up: (text) => {
       this.#record('follow_up', text);
-      this.stage = 'warnings';
-      return [referee('Before your last day, what warnings, if any, were you given about being late?')];
+      this.stage = 'key_question';
+      return [referee(this.#case.referee.keyQuestion)];
     },
 
-    warnings: (text) => {
-      this.#record('warnings', text);
+    key_question: (text) => {
+      this.#record('key_question', text);
+      this.stage = 'cross_question';
+      const { name, crossQuestion } = this.#case.employer;
+      return [referee(`Thank you. ${name}, do you have a question for ${this.#case.player.first}?`), this.#employer(crossQuestion)];
+    },
+
+    cross_question: (text) => {
+      this.#record('cross_question', text);
       this.stage = 'employer_testimony';
       return [
-        referee(`Thank you. ${this.#case.employer.name}, please tell me why the employment ended.`),
+        referee(`Thank you. ${this.#case.employer.name}, now it is your turn to testify. Please tell me why the employment ended.`),
         this.#employer(this.#case.employer.testimony[0]),
       ];
     },
@@ -135,24 +163,28 @@ export class Hearing {
       this.#record('response', text);
       this.#draft = this.#draftFeedback();
       this.stage = 'question';
-      return [referee(`Do you have a question for ${this.#case.employer.name}? You may ask one.`)];
+      return [referee(`Do you have any questions for ${this.#case.employer.name}? You may ask up to three, one at a time.`)];
     },
 
     question: async (text) => {
-      const lines = [];
-      if (!saysNo(text)) {
-        if (saysYes(text) && text.split(/\s+/).length <= 4) return [referee('Go ahead and ask your question.')];
-        lines.push(this.#employer(await this.#employerAnswer(text)));
-      }
-      lines.push(referee('Thank you both. That ends the practice hearing.'));
-      return [...lines, ...(await this.#feedback())];
+      if (hasNoMore(text)) return this.#lastWord();
+      if (isJustYes(text)) return [referee('Go ahead and ask your question.')];
+      const answer = this.#employer(await this.#employerAnswer(text));
+      this.#questions += 1;
+      if (this.#questions === MAX_QUESTIONS) return [answer, ...this.#lastWord()];
+      return [answer, referee('Do you have another question?')];
+    },
+
+    closing: async (text) => {
+      if (isJustYes(text)) return [referee('Go ahead.')];
+      return [referee('Thank you both. That ends the practice hearing.'), ...(await this.#feedback())];
     },
 
     retry: (text) => {
       if (!saysYes(text)) return this.#finish();
       this.#retried = true;
       this.stage = 'retry_answer';
-      return [referee('Once more. The employer says you were warned twice about being late. How do you respond?')];
+      return [referee(this.#case.referee.retry)];
     },
 
     retry_answer: async (text) => {
@@ -163,6 +195,19 @@ export class Hearing {
       return this.#feedback();
     },
   };
+
+  #brief() {
+    this.stage = 'briefing';
+    return [
+      guide(this.#case.briefing),
+      guide('A real hearing is longer, and may run in a different order. Say ready when you want to start, or repeat to hear that again.'),
+    ];
+  }
+
+  #lastWord() {
+    this.stage = 'closing';
+    return [referee('Before I close the hearing, is there anything you would like to add?')];
+  }
 
   async #followUp() {
     const said = this.#statements.map((s) => s.text);
@@ -176,9 +221,9 @@ export class Hearing {
   async #employerAnswer(question) {
     const { answers } = this.#case.employer;
     const id =
-      instantAnswer(question) ??
+      instantAnswer(question, answers) ??
       (await this.#ask('employer answer', () => this.#model.pickAnswer({ question, answers }))) ??
-      (await backup.pickAnswer({ question }));
+      (await backup.pickAnswer({ question, answers }));
     return answers.find((a) => a.id === id) ?? answers.find((a) => a.id === 'A_UNKNOWN');
   }
 
@@ -254,5 +299,8 @@ export class Hearing {
 export const isStop = (text) => STOP.test(text.trim().replace(FILLER, ''));
 const saysYes = (text) => YES.test(text) && !NEGATED.test(text);
 const saysNo = (text) => NO.test(text);
+const isJustYes = (text) => saysYes(text) && text.split(/\s+/).length <= 4;
+/** "No, thanks" ends the questions. "No, but did you write it down?" is another question. */
+const hasNoMore = (text) => NO_MORE.test(text) || (saysNo(text) && !isQuestion(text.replace(/^(no|nope|nah)\b[,.! ]*/i, '')));
 const guide = (text) => ({ speaker: 'guide', text });
 const referee = (text) => ({ speaker: 'referee', text });

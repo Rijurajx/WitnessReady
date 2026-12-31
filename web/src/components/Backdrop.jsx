@@ -3,6 +3,7 @@ import { scene, watchScene } from '../lib/scene.js';
 import caller from '../scenes/caller.webp';
 import desk from '../scenes/desk.webp';
 import employer from '../scenes/employer.webp';
+import manager from '../scenes/manager.webp';
 import referee from '../scenes/referee.webp';
 
 // The foggy window behind every page. The fog thins where the pointer wipes it, and when someone speaks.
@@ -11,6 +12,7 @@ const SCENES = {
   caller: { src: caller, focus: 0.64, fog: [0.5, 0.59, 0.6] },
   referee: { src: referee, focus: 0.64, fog: [0.38, 0.47, 0.48] },
   employer: { src: employer, focus: 0.65, fog: [0.62, 0.52, 0.45] },
+  manager: { src: manager, focus: 0.65, fog: [0.62, 0.52, 0.45] },
   desk: { src: desk, focus: 0.56, fog: [0.52, 0.55, 0.53] },
 };
 const TRAIL = 14;
