@@ -29,7 +29,7 @@ const STEPS = [
 ];
 
 /** Shown where a case would be, when the visitor has not written one. */
-export function OwnInvite({ own }) {
+export function OwnInvite({ own, heading: Heading = 'h1' }) {
   if (own.status === 'waiting' || own.status === 'loading') return <Glass className="panel own-invite"><Dots label="Loading your case" /></Glass>;
   if (own.status === 'failed') {
     return (
@@ -42,7 +42,7 @@ export function OwnInvite({ own }) {
   return (
     <Glass className="panel own-invite">
       <div>
-        <h1>Practice your own case</h1>
+        <Heading>Practice your own case</Heading>
         <p>No account needed. It deletes itself after two days, or whenever you choose.</p>
         <div className="actions"><Button to="/create" size="large" arrow>Create your case</Button></div>
       </div>

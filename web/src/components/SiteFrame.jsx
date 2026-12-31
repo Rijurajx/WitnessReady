@@ -31,7 +31,7 @@ export function SiteFrame({ children }) {
       </header>
       <main id="main">{children}</main>
       <footer className="footer wrap">
-        <p>A practice tool with a made-up case. Not legal advice, and not connected to any state agency.</p>
+        <p>A practice tool, not a real hearing. Not legal advice, and not connected to any state agency.</p>
         <nav aria-label="Footer">
           <Link to="/safety">Safety and privacy</Link>
           <a href="https://github.com/Rijurajx/WitnessReady" target="_blank" rel="noreferrer">Source code</a>

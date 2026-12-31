@@ -1,13 +1,15 @@
 import { Check, ChevronDown, CornerDownLeft, FileCheck2 } from 'lucide-react';
 import { AnimatePresence, motion, useInView } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { latenessCase } from '../../../src/cases/index.js';
+import { CASES, latenessCase } from '../../../src/cases/index.js';
 import { instantAnswer } from '../../../src/instant.js';
 import { Arc } from '../components/Arc.jsx';
+import { OwnInvite } from '../components/CasePicker.jsx';
 import { Voice } from '../components/Voice.jsx';
 import { SiteFrame } from '../components/SiteFrame.jsx';
 import { Turns } from '../components/Turns.jsx';
 import { Button, Glass, Rise, Speaker } from '../components/ui.jsx';
+import { practiceLink } from '../lib/case.js';
 import { PEOPLE } from '../lib/people.js';
 import { useSectionScene } from '../lib/scene.js';
 
@@ -21,6 +23,7 @@ export function Landing() {
       <Hero />
       <Moment />
       <AskWitness />
+      <Cases />
       <Hearing />
       <Limits />
       <Closing />
@@ -236,13 +239,35 @@ function AskWitness() {
   );
 }
 
+function Cases() {
+  const ref = useSectionScene('manager');
+  return (
+    <section className="wrap section" id="cases" ref={ref}>
+      <Rise className="section-head">
+        <h2>Pick a story, or bring your own</h2>
+        <p>Each made-up case has its own facts, and an employer who tells it differently.</p>
+      </Rise>
+      <div className="stories">
+        {CASES.map(({ id, title, summary, employer: { name } }, i) => (
+          <Glass key={id} className="tile story" delay={i * 0.07}>
+            <h3>{title}</h3>
+            <p>{summary} You’ll face {name}.</p>
+            <Button to={practiceLink(id)} look="soft" size="small" aria-label={`Practice this case: ${title}`}>Practice this case</Button>
+          </Glass>
+        ))}
+      </div>
+      <OwnInvite own={{ status: 'none' }} heading="h2" />
+    </section>
+  );
+}
+
 const WALK = [
   { who: 'guide', title: 'Choose a case', text: 'Pick one of three made-up cases, or describe your own and approve every line. The guide reads you the facts.', line: 'You called the store at 8:50, before your 9:00 shift, and you arrived at 9:25.' },
   { who: 'referee', title: 'Take the oath', text: 'The simulated referee explains the rules and asks you to swear or affirm.', line: 'For practice, do you swear or affirm that your testimony will be the truth?' },
   { who: 'you', title: 'Tell your side', text: 'Why did the job end? The referee follows up, and then the employer gets one question for you.', line: 'In your own words, why did your job at Lakeside Grocery end?', by: 'referee' },
   { who: 'employer', title: 'Hear the employer', text: 'Ms. Carter tells it differently. You wait for your turn.', line: employer.testimony[0].text },
   { who: 'you', title: 'Respond and ask', text: 'Answer what she said, ask up to three questions, and add a final word.', line: 'Do you have any questions for Ms. Carter? You may ask up to three, one at a time.', by: 'referee' },
-  { who: 'guide', title: 'Get feedback, try again', text: 'The guide quotes your own words back and offers a second try.', line: 'Would you like to try your response to the employer again?' },
+  { who: 'guide', title: 'Get feedback, try again', text: 'The guide points to your own words, says what was clear or unclear, and offers a second try.', line: 'Would you like to try your response to the employer again?' },
 ];
 
 function Hearing() {
@@ -275,16 +300,16 @@ function Hearing() {
 const PROMISES = [
   ["It won’t tell you what to say", 'Feedback is about how clearly you spoke: order, dates, and whether you answered the question.'],
   ["It won’t predict your result", 'No scores, no odds, and no opinion on whether a case is strong.'],
-  ["It won’t invent accusations", 'In a case you write yourself, the employer says only the lines you approved.'],
+  ["It won’t invent accusations", 'AI only picks from written lines. In a case you write yourself, the employer testifies only to what you approved.'],
   ["It won’t save your words", 'WitnessReady clears your answers when the practice ends. A case you write is kept for about two days, or until you delete it. An account only keeps the case, dates, times and counts.'],
 ];
 
 const FAQ = [
   ['Is this legal advice?', 'No. WitnessReady is a practice tool, and no lawyer has reviewed it yet. For advice about a real case, talk to a lawyer or a legal aid office.'],
-  ['Is this the state, or a real hearing?', 'No. It is not connected to any state agency. The referee and the employer are simulated.'],
+  ['Is this the state, or a real hearing?', 'No. It is not connected to any state agency. The guide, the referee and the employer are all simulated, and their voices are AI.'],
   ['Can I practice my own case?', 'Yes. Describe what happened and what the employer says, then check and approve each line. Leave out names and ID numbers. If you mark the case as real, we don’t send it to Google Gemini.'],
   ['Do I need an account?', 'No. You can practice as a guest. An account adds a history of when you practiced and for how long.'],
-  ['Where do my answers go?', 'Our server keeps them in memory during the practice, then clears them. Unless you marked your case as real, some are sent to Google Gemini to pick a follow-up question or feedback, and on its free tier Google may use them to improve its products. If you use the microphone, your browser may send the audio to its maker to turn it into text.'],
+  ['Where do my answers go?', 'Our server keeps them in memory during the practice, then clears them. Unless you marked your case as real, some are sent to Google Gemini to pick the referee’s follow-up, the employer’s reply and your feedback, and on its free tier Google may use them to improve its products. If you use the microphone, your browser may send the audio to its maker to turn it into text.'],
   ['Does it work for other states?', 'Not yet. The practice follows an Illinois unemployment appeal.'],
 ];
 

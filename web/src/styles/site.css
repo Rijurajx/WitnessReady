@@ -88,6 +88,9 @@
 .heard blockquote { margin-top: 8px; font-size: 21px; font-weight: 400; }
 .under { margin-top: 22px; }
 
+.stories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.story { display: grid; grid-template-rows: auto 1fr auto; justify-items: start; }
+.story .button { margin-top: 26px; }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .tile { padding: 34px 36px; }
 .tile p { margin-top: 10px; }
@@ -146,6 +149,7 @@
   .auth-line { display: none; }
 }
 @media (max-width: 720px) {
+  .stories { grid-template-columns: 1fr; }
   .nav nav { display: none; }
   .nav { padding-left: 16px; gap: 12px; }
   .nav.is-small { width: min(266px, 100% - 32px); padding-left: 16px; }
