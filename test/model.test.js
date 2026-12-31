@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { GoogleGenAI } from '@google/genai';
 import { latenessCase } from '../src/cases/index.js';
 import { GeminiModel } from '../src/model.js';
+import { FOLLOW_UPS } from '../src/remarks.js';
 
 // Uses the real SDK with a fake network, so request and reply handling are both tested.
 function stub(t, reply, status = 'completed') {
@@ -35,12 +36,12 @@ test('rejects an answer that is not on the list', async (t) => {
 });
 
 test('rejects replies that did not complete', async (t) => {
-  const { model } = stub(t, { question: 'What happened?' }, 'failed');
-  await assert.rejects(model.followUp({ facts: [], statements: [] }), /failed/);
+  const { model } = stub(t, { question_id: 'F_ORDER' }, 'failed');
+  await assert.rejects(model.followUp({ facts: [], statements: [], options: FOLLOW_UPS }), /failed/);
 });
 
 test('reads feedback items', async (t) => {
-  const items = [{ quote: 'my bus broke down', note: 'That was clear.' }];
+  const items = [{ quote: 'my bus broke down', note_id: 'N_FIRSTHAND' }];
   const { model } = stub(t, { items });
   assert.deepEqual(await model.feedback({ statements: [{ id: 'S1', topic: 'account', text: 'my bus broke down' }] }), items);
 });
@@ -51,11 +52,11 @@ test('one failing model does not matter if the other replies', async (t) => {
     if (model === 'gemini-3.1-flash-lite') return Response.json({ error: { message: 'busy' } }, { status: 503 });
     return Response.json({
       id: 'test', object: 'interaction', model, status: 'completed',
-      steps: [{ type: 'model_output', content: [{ type: 'text', text: '{"question":"What happened next?"}' }] }],
+      steps: [{ type: 'model_output', content: [{ type: 'text', text: '{"question_id":"F_NEXT"}' }] }],
     });
   });
   const model = new GeminiModel(new GoogleGenAI({ apiKey: 'test' }));
-  assert.equal(await model.followUp({ facts: [], statements: [] }), 'What happened next?');
+  assert.equal(await model.followUp({ facts: [], statements: [], options: FOLLOW_UPS }), 'F_NEXT');
 });
 
 test('warming up never fails', async (t) => {

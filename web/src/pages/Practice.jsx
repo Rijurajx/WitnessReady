@@ -151,6 +151,7 @@ function Live({ practice, caseFile }) {
               {current ? (
                 <motion.div key={current.id} exit={{ opacity: 0, y: -10, transition: { duration: 0.2 } }}>
                   <Speaker who={people[current.speaker]} />
+                  {current.quote && <p className="said">You said: “{current.quote}”</p>}
                   <p className={`line ${current.text.length > 190 ? 'is-long' : ''}`}><Words text={current.text} /></p>
                 </motion.div>
               ) : (
@@ -191,7 +192,7 @@ function Live({ practice, caseFile }) {
       <Dialog title="Your facts" open={panel === 'facts'} onClose={() => setPanel('')}><Facts caseFile={caseFile} /></Dialog>
       <Dialog title="Transcript" open={panel === 'transcript'} onClose={() => setPanel('')}>
         <p>Only on this screen. It disappears when the practice ends.</p>
-        <ul className="transcript">{lines.map((line) => <li key={line.id}><Speaker who={people[line.speaker]} /><p>{line.text}</p></li>)}</ul>
+        <ul className="transcript">{lines.map((line) => <li key={line.id}><Speaker who={people[line.speaker]} />{line.quote && <p className="said">You said: “{line.quote}”</p>}<p>{line.text}</p></li>)}</ul>
       </Dialog>
     </>
   );

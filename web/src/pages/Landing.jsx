@@ -284,7 +284,7 @@ const FAQ = [
   ['Is this the state, or a real hearing?', 'No. It is not connected to any state agency. The referee and the employer are simulated.'],
   ['Can I practice my own case?', 'Yes. Describe what happened and what the employer says, then check and approve each line. Leave out names and ID numbers. If you mark the case as real, we don’t send it to Google Gemini.'],
   ['Do I need an account?', 'No. You can practice as a guest. An account adds a history of when you practiced and for how long.'],
-  ['Where do my answers go?', 'Our server keeps them in memory during the practice, then clears them. Unless you marked your case as real, some are sent to Google Gemini to pick a follow-up question or draft feedback, and on its free tier Google may use them to improve its products. If you use the microphone, your browser may send the audio to its maker to turn it into text.'],
+  ['Where do my answers go?', 'Our server keeps them in memory during the practice, then clears them. Unless you marked your case as real, some are sent to Google Gemini to pick a follow-up question or feedback, and on its free tier Google may use them to improve its products. If you use the microphone, your browser may send the audio to its maker to turn it into text.'],
   ['Does it work for other states?', 'Not yet. The practice follows an Illinois unemployment appeal.'],
 ];
 

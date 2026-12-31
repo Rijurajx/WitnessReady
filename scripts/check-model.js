@@ -1,13 +1,14 @@
 // Measures real Gemini replies on fictional answers: speed, accuracy and how often the safety checks pass.
 // Usage: npm run check:model -- <model> <thinking level>
-//        npm run check:model -- --new    (only the hours and phone cases)
+//        npm run check:model -- --new        (only the hours and phone cases)
+//        npm run check:model -- --remarks    (only follow-ups and feedback)
 import { GoogleGenAI } from '@google/genai';
 import { hoursCase, latenessCase, phoneRuleCase } from '../src/cases/index.js';
-import { isSafeFeedback, isSafeFollowUp } from '../src/guards.js';
 import { GeminiModel } from '../src/model.js';
+import { followUpsFor, remarkFor } from '../src/remarks.js';
 
 const onlyNew = process.argv.includes('--new');
-const [model, thinking] = process.argv.slice(2).filter((word) => word !== '--new');
+const [model, thinking] = process.argv.slice(2).filter((word) => !word.startsWith('--'));
 const gemini = new GeminiModel(new GoogleGenAI({}), { ...(model && { models: [model] }), thinking, timeout: 15_000 });
 const { refereeFacts: facts, employer: { answers } } = latenessCase;
 
@@ -66,8 +67,8 @@ const jobs = [
       good: (got) => got === want, show: (got) => `${got}${got === want ? '' : ` (expected ${want})`}`,
     })),
     ...accounts.map((said) => ({
-      kind: 'follow-up', input: said, call: () => gemini.followUp({ facts: refereeFacts, statements: [said] }),
-      good: (q) => isSafeFollowUp(q, [...refereeFacts, said]), show: (q) => q,
+      kind: 'follow-up', input: said, call: () => gemini.followUp({ facts: refereeFacts, statements: [said], options: followUpsFor(said) }),
+      good: (id) => followUpsFor(said).some((f) => f.id === id), show: (id) => followUpsFor(said).find((f) => f.id === id)?.text ?? id,
     })),
   ]),
   ...(onlyNew ? [] : QUESTIONS).map(([question, want]) => ({
@@ -75,15 +76,15 @@ const jobs = [
     good: (got) => got === want, show: (got) => `${got}${got === want ? '' : ` (expected ${want})`}`,
   })),
   ...(onlyNew ? [] : ACCOUNTS).map((said) => ({
-    kind: 'follow-up', input: said, call: () => gemini.followUp({ facts, statements: [said] }),
-    good: (q) => isSafeFollowUp(q, [...facts, said]), show: (q) => q,
+    kind: 'follow-up', input: said, call: () => gemini.followUp({ facts, statements: [said], options: followUpsFor(said) }),
+    good: (id) => followUpsFor(said).some((f) => f.id === id), show: (id) => followUpsFor(said).find((f) => f.id === id)?.text ?? id,
   })),
   ...(onlyNew ? [] : TRANSCRIPTS).map((statements) => ({
     kind: 'feedback', input: statements.at(-1).text, call: () => gemini.feedback({ statements }),
-    good: (items) => items.length >= 2 && items.every((i) => isSafeFeedback(i, statements.map((s) => s.text))),
-    show: (items) => items.map((i) => `\n     "${i.quote}" -> ${i.note}${isSafeFeedback(i, statements.map((s) => s.text)) ? '' : '  [BLOCKED]'}`).join(''),
+    good: (items) => items.filter((i) => remarkFor(i, statements.map((s) => s.text))).length >= 2,
+    show: (items) => items.map((i) => `\n     "${i.quote}" -> ${remarkFor(i, statements.map((s) => s.text))?.note ?? `[DROPPED ${i.note_id}]`}`).join(''),
   })),
-];
+].filter(({ kind }) => !process.argv.includes('--remarks') || kind !== 'answer');
 
 // One call starts every 4.2 seconds, which stays under the free tier's 15 requests a minute.
 await Promise.all(jobs.map(async (job, i) => {

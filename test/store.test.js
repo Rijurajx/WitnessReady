@@ -91,7 +91,8 @@ async function serve(store) {
     ws.on('error', () => {});
     const next = async () => {
       while (!inbox.length) await new Promise((resolve) => (wake = resolve));
-      return inbox.shift();
+      const message = inbox.shift();
+      return message.type === 'voices' || message.more ? next() : message;
     };
     const say = (text) => (ws.send(JSON.stringify({ type: 'say', text })), next());
     return { next, say };

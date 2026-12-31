@@ -38,7 +38,8 @@ async function setup(t, options = {}) {
       ws.on('message', (data) => (inbox.push(JSON.parse(data)), wake()));
       const next = async () => {
         while (!inbox.length) await new Promise((resolve) => (wake = resolve));
-        return inbox.shift();
+        const message = inbox.shift();
+        return message.type === 'voices' || message.more ? next() : message;
       };
       const say = (text) => (ws.send(JSON.stringify({ type: 'say', text })), next());
       const quiet = () => (ws.send(JSON.stringify({ type: 'quiet' })), next());

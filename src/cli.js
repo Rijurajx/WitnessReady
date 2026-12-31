@@ -15,7 +15,7 @@ const LABELS = {
   referee: '\x1b[33mREFEREE\x1b[0m',
   employer: '\x1b[31mEMPLOYER\x1b[0m',
 };
-const print = (lines) => lines.forEach((l) => console.log(`\n${LABELS[l.speaker]}  ${l.text}`));
+const print = (lines) => lines.forEach((l) => console.log(`\n${LABELS[l.speaker]}  ${l.quote ? `You said: "${l.quote}" ` : ''}${l.text}`));
 
 const model = offline ? new OfflineModel() : new GeminiModel();
 model.warmUp();

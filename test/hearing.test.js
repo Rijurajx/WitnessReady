@@ -25,7 +25,7 @@ const textOf = (lines) => lines.map((l) => l.text).join('\n');
 test('plays a full hearing, then clears the transcript', async () => {
   const { hearing, fallbacks } = setup();
   const feedback = await play(hearing, [...TO_QUESTION, 'Did you write down the October 28 warning?', 'no', 'Nothing to add.']);
-  assert.match(textOf(feedback), /You said: "/);
+  assert.ok(feedback.some((l) => l.quote && (ACCOUNT + TO_QUESTION.join(' ')).includes(l.quote)));
   assert.equal(hearing.stage, 'retry');
   const end = await play(hearing, ['yes', 'I only got one warning, on October 6.']);
   assert.match(textOf(end), /Goodbye/);
@@ -84,11 +84,13 @@ test('interrupting the employer is noted in feedback', async () => {
   assert.match(textOf(feedback), /spoke while the employer was testifying/);
 });
 
-test('an invented follow-up is replaced', async () => {
+test('a follow-up that is not on the list, or does not fit, is replaced', async () => {
   const { hearing, fallbacks } = setup({ followUp: async () => 'Why were you suspended on March 3?' });
   const lines = await play(hearing, ['yes', 'ready', 'I do', ACCOUNT]);
   assert.doesNotMatch(textOf(lines), /March/);
   assert.deepEqual(fallbacks, ['follow-up']);
+  const quit = setup({ followUp: async () => 'F_DECIDE' }).hearing; // asks why they quit, but they were fired
+  assert.doesNotMatch(textOf(await play(quit, ['yes', 'ready', 'I do', ACCOUNT])), /decide to leave/);
 });
 
 test('the employer can only say pre-written lines, in every case', async () => {
@@ -162,13 +164,19 @@ test('model failures never break the hearing', async () => {
   assert.match(textOf(answer), /just the two of us/); // keyword rules still find the right answer
   const lines = await play(hearing, ['no', 'no']);
   assert.equal(hearing.stage, 'retry');
-  assert.match(textOf(lines), /You said: "/);
+  assert.ok(lines.some((l) => l.quote));
   assert.deepEqual(fallbacks.sort(), ['employer answer', 'feedback', 'follow-up']);
 });
 
-test('unsafe feedback is dropped', async () => {
-  const { hearing } = setup({ feedback: async () => [{ quote: 'I never got warned', note: 'You will win.' }] });
-  assert.doesNotMatch(textOf(await play(hearing, [...TO_QUESTION, 'no', 'no'])), /win|never got warned/);
+test('feedback that does not fit the words is dropped', async () => {
+  const { hearing } = setup({ feedback: async () => [
+    { quote: 'I never got warned', note_id: 'N_DATE' }, // never said
+    { quote: 'I called the store', note_id: 'N_GUESS' }, // not a guess
+    { quote: 'I called the store', note_id: 'N_WIN' }, // not on the list
+    { quote: 'I called the store', note_id: 'N_FIRSTHAND' },
+  ] });
+  const lines = await play(hearing, [...TO_QUESTION, 'no', 'no']);
+  assert.deepEqual(lines.filter((l) => l.quote).map((l) => l.quote), ['I called the store']);
 });
 
 test('common questions skip the model; unusual ones use it', async () => {

@@ -5,7 +5,7 @@ import { useScene } from '../lib/scene.js';
 const DATA = [
   ['What you say or type', 'In server memory until the practice ends', 'Never saved by WitnessReady'],
   ['A case you write', 'The same database, not linked to your account. Anyone with its six-digit code can practice it by phone', 'Until you delete it, or about two days'],
-  ['Text sent to Google Gemini', "If a case isn’t marked as real: its description, your answers and your questions, to draft the case, pick a follow-up, choose the witness’s reply or draft feedback", 'We ask Gemini not to store it in its history. On the free tier, Google may still use it to improve its products'],
+  ['Text sent to Google Gemini', "If a case isn’t marked as real: its description, your answers and your questions, to draft the case, pick a follow-up, choose the witness’s reply or pick feedback", 'We ask Gemini not to store it in its history. On the free tier, Google may still use it to improve its products'],
   ['Your microphone', 'Your browser turns speech into text, and may use its own online service', "Depends on your browser. WitnessReady’s server only receives text"],
   ['Account details', 'Our online database, run by Turso: name, username, email, and a scrambled version of your password', 'Until you delete your account'],
   ['Email code', 'Brevo, a mail service, gets your email address to deliver your sign-up code', 'WitnessReady deletes an unfinished sign-up after it expires. Brevo keeps its own delivery records'],
@@ -16,9 +16,9 @@ const DATA = [
 const RULES = [
   ['The employer can only say written lines', "Every sentence the employer speaks was written before the call. In a case you write, you approve each one first. Built-in rules answer common questions, and AI may choose between the written answers. It can’t write new ones."],
   ['Every line has a source', 'Each employer line is labeled with where it came from. Code blocks any line that has no label.'],
-  ['Real cases stay away from Gemini', 'If you mark a case as real, built-in rules draft it and run the hearing. Code stops it from reaching Gemini.'],
-  ["The referee can’t add facts", "Follow-up questions are checked before they’re spoken. One that brings up a date, time or number nobody mentioned is replaced with a standard question."],
-  ['Feedback has to quote you', "Each point must contain your exact words. Checks also block common legal-advice and prediction wording, though they can’t catch every phrasing."],
+  ['Real cases stay away from Gemini', 'If you mark a case as real, built-in rules draft it and run the hearing, and your browser’s own voice reads your words. Code stops them from reaching Gemini.'],
+  ["The referee can’t add facts", "Every follow-up question was written before the call. AI only picks the one that fits, and none of them brings up a date, time or number."],
+  ['Feedback has to quote you', "Each point comes with your exact words. The comments were written ahead of time, without legal advice or predictions, and AI only picks which ones fit."],
 ];
 
 export function Safety() {

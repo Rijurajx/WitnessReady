@@ -54,11 +54,18 @@ Browser  -> WebSocket /api/practice   -> server.js     -> browser-practice.js -+
 
 Both channels run the same `Hearing`, so the safety rules apply everywhere.
 
+## Voices
+
+Every line that is the same in each hearing is recorded ahead of time with Gemini's speech model and saved in `web/public/voices`, so it plays with no wait. `npm run voices` records whatever is missing after a line changes (it needs `ffmpeg`), and checks each recording by transcribing it. A test fails if a recording is missing.
+
+The referee's follow-up questions and the guide's feedback come from a written list in `src/remarks.js`. The AI picks the line that fits, code checks that it does, and the caller's own words are shown on screen beside it. In a case that someone wrote, the browser's own voice reads their words. The voices are AI, and the guide says so at the start of each hearing.
+
 ## Cases people write
 
 Someone describes what happened and what the employer says. A draft puts that into facts and employer lines, and the person edits and approves every line. The case is saved for 48 hours under a random key, with a six-digit code for the phone line, and is not linked to an account.
 
 - A case marked as real never reaches Gemini, in drafting or in the hearing. Google's terms say not to send personal information to the free tier.
+- The words of a real case are read by the browser's own voice, never sent to be voiced.
 - Each line Gemini drafts must quote the description and add no date or number. Employer lines may quote only what the person says the employer says.
 - Text that looks like an ID number, phone number or email address is refused.
 
@@ -66,8 +73,8 @@ Someone describes what happened and what the employer says. A draft puts that in
 
 - The employer can only say pre-written lines. Built-in rules pick the answer to common questions instantly. Gemini picks for unusual ones. Neither writes new lines.
 - Every employer line needs a source label, or it is blocked.
-- Referee follow-ups cannot add dates, times or numbers nobody mentioned.
-- Feedback must quote the caller word for word. Checks also block common legal-advice and prediction wording, but they cannot catch every phrasing.
+- The referee's follow-ups are written ahead of time. None mentions a date, time or number, and code removes any that would assume something the caller did not say.
+- Feedback must quote the caller word for word, and its comments are written ahead of time without legal advice or predictions.
 - The server keeps the transcript in memory only and clears it when the session ends. The database has no column for anything a caller said. It holds a case someone wrote only until that case expires or is deleted. Logs contain event names only.
 
 ## Accounts
@@ -79,6 +86,8 @@ Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, a
 | Path | Job |
 |---|---|
 | `src/cases` | The fictional cases and every line an employer can say |
+| `src/remarks.js` | Every follow-up question and feedback comment the AI may pick |
+| `src/voices.js` | Which lines are recorded, and by whom |
 | `src/drafting.js` | Turning a description into a draft case, and checking it |
 | `src/hearing.js`, `src/guards.js` | Hearing stages and safety checks |
 | `src/instant.js`, `src/model.js` | Instant answers, Gemini calls and the offline stand-in |

@@ -192,6 +192,8 @@ form.panel.stack { align-content: start; grid-auto-rows: max-content; }
 @keyframes ripple { to { scale: 1.6; opacity: 0; } }
 .is-nudged { animation: nudge 0.5s var(--ease); }
 @keyframes nudge { 20%, 60% { translate: -7px; } 40%, 80% { translate: 7px; } }
+.said { margin-bottom: 14px; font-size: 18px; color: var(--soft); }
+.transcript .said { margin-bottom: 0; }
 .transcript { display: grid; gap: 20px; }
 .transcript p { margin-top: 4px; }
 .after { width: min(680px, 100%); display: grid; gap: 16px; }

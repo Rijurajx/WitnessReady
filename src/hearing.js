@@ -1,7 +1,8 @@
-import { assertEmployerLine, isSafeFeedback, isSafeFollowUp } from './guards.js';
+import { assertEmployerLine } from './guards.js';
 import { CASES } from './cases/index.js';
 import { instantAnswer, isQuestion } from './instant.js';
 import { OfflineModel } from './model.js';
+import { followUpsFor, remarkFor } from './remarks.js';
 
 const backup = new OfflineModel(); // keyword rules, used when the model is slow or fails
 
@@ -14,7 +15,6 @@ const FILLER = /^((um+|uh+|er+|well|oh|hello|hi)[,.]? +)+/i; // speech transcrip
 const REPEAT = /\b(repeat (that|the question|it)|say (that|it) again|what was the question|come again)\b|^(please )?(repeat|pardon|sorry|what)( please)?[.!? ]*$/i;
 
 const MAX_QUESTIONS = 3; // for the employer's witness
-const FALLBACK_FOLLOW_UP = 'What happened first, and what happened after that?';
 
 const CHOICES = CASES.map(({ choice }) => `Say ${choice.say}, ${choice.about}.`).join(' ');
 const OWN_CHOICE = ' Or, if you wrote your own case on the website, say my case.';
@@ -23,12 +23,14 @@ const CODE_LENGTH = 6;
 const MAX_CODE_TRIES = 3;
 
 /**
- * Runs one practice hearing. Code owns the stages; the model only suggests a
- * follow-up question, picks a pre-written employer answer, and drafts feedback.
+ * Runs one practice hearing. Code owns the stages; the model only picks
+ * from written lines: a follow-up question, an employer answer, and feedback.
  *
- * start() and hear(text) return the lines to speak: { speaker, text, source? }.
+ * start() and hear(text) return the lines to speak: { speaker, text, source?, quote? }.
+ * `quote` is something the caller said, to show or read before the line.
  * An empty string passed to hear() means the caller stayed silent.
  * Without a `caseFile`, the guide asks the caller to choose one. `findCase(code)` looks up a case someone wrote on the website.
+ * `onMeanwhile(lines)` gets a short line to speak while the model thinks, so the caller never waits in silence.
  * A case marked as real never uses the AI model, only the built-in rules.
  */
 export class Hearing {
@@ -36,6 +38,7 @@ export class Hearing {
   #model;
   #onFallback;
   #findCase;
+  #onMeanwhile;
   #codeTries = 0;
   #statements = []; // the caller's testimony, word for word
   #interruptions = 0;
@@ -46,11 +49,12 @@ export class Hearing {
 
   stage = 'consent';
 
-  constructor({ caseFile = null, findCase = null, model, onFallback = () => {} }) {
+  constructor({ caseFile = null, findCase = null, model, onFallback = () => {}, onMeanwhile = () => {} }) {
     this.#model = model;
     if (caseFile) this.#use(caseFile);
     this.#findCase = findCase;
     this.#onFallback = onFallback;
+    this.#onMeanwhile = onMeanwhile;
   }
 
   /** The chosen case, or null if the caller has not chosen yet. */
@@ -125,7 +129,7 @@ export class Hearing {
       const { name, role } = this.#case.employer;
       return [
         referee(
-          `This is a practice hearing. I am the simulated referee. Also on the line is ${name}, ${role}. ` +
+          `This is a practice hearing. I am the simulated referee. Also on the line is ${name}, ${this.#case.own ? 'speaking for the employer' : role}. ` +
             `${this.#case.referee.issue} ` +
             'I will question you first, and then the employer. You can each question the other. Please do not interrupt. ' +
             'For practice, do you swear or affirm that your testimony will be the truth?',
@@ -142,6 +146,7 @@ export class Hearing {
     account: async (text) => {
       this.#record('account', text);
       this.stage = 'follow_up';
+      this.#onMeanwhile([referee('Okay. Let me ask you a little more about that.')]);
       return [referee(await this.#followUp())];
     },
 
@@ -267,12 +272,13 @@ export class Hearing {
   }
 
   async #followUp() {
-    const said = this.#statements.map((s) => s.text);
-    const facts = this.#case.refereeFacts;
-    const question = await this.#ask('follow-up', () => this.#model.followUp({ facts, statements: said }));
-    if (question && isSafeFollowUp(question, [...facts, ...said])) return question.trim();
-    if (question) this.#onFallback('follow-up', new Error('blocked by safety check'));
-    return FALLBACK_FOLLOW_UP;
+    const statements = this.#statements.map((s) => s.text);
+    const options = followUpsFor(statements.at(-1));
+    const ask = { facts: this.#case.refereeFacts, statements, options };
+    const id = await this.#ask('follow-up', () => this.#model.followUp(ask));
+    const picked = options.find((option) => option.id === id);
+    if (id && !picked) this.#onFallback('follow-up', new Error('not on the list'));
+    return (picked ?? options.find(({ cue }) => cue)).text;
   }
 
   async #employerAnswer(question) {
@@ -287,10 +293,10 @@ export class Hearing {
   async #draftFeedback() {
     const statements = this.statements;
     const texts = statements.map((s) => s.text);
-    const drafted =
-      (await this.#ask('feedback', () => this.#model.feedback({ statements }))) ?? (await backup.feedback({ statements }));
-    const safe = drafted.filter((item) => isSafeFeedback(item, texts));
-    if (safe.length < drafted.length) this.#onFallback('feedback', new Error('blocked by safety check'));
+    const picked = (await this.#ask('feedback', () => this.#model.feedback({ statements }))) ?? (await backup.feedback({ statements }));
+    const fitting = picked.map((item) => remarkFor(item, texts)).filter(Boolean);
+    if (fitting.length < picked.length) this.#onFallback('feedback', new Error('did not fit the words'));
+    const safe = fitting.filter((item, i) => fitting.findIndex(({ note }) => note === item.note) === i);
     return safe;
   }
 
@@ -302,7 +308,7 @@ export class Hearing {
       lines.push(guide('You spoke while the employer was testifying. Try noting your point and waiting for your turn.'));
     }
     const room = this.#interruptions ? 1 : 2;
-    for (const { quote, note } of safe.slice(0, room)) lines.push(guide(`You said: "${quote.trim()}" ${note.trim()}`));
+    for (const { quote, note } of safe.slice(0, room)) lines.push({ ...guide(note), quote });
     if (!safe.length) {
       lines.push(guide('I could not give reliable feedback on your wording this time. Think about whether you gave dates, and whether you answered the question first.'));
     }

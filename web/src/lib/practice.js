@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchClip, fetchEarly, unlock } from './audio.js';
 import { canListen, listen, say } from './speech.js';
 
 const TESTIMONY_PAUSE = 1_500; // how long the witness waits before carrying on
@@ -17,7 +18,7 @@ export function usePractice() {
   const [micProblem, setMicProblem] = useState('');
 
   // The call runs outside React’s render cycle, so its live values sit in one ref.
-  const live = useRef({ socket: null, run: 0, speech: null, stopMic: null, timer: 0, stage: 'consent', phase: 'lobby', sound: true, mic: false, summary: null, finished: false, caseFile: null }).current;
+  const live = useRef({ socket: null, run: 0, speech: null, stopMic: null, timer: 0, stage: 'consent', phase: 'lobby', sound: true, mic: false, summary: null, finished: false, caseFile: null, more: false, performance: null }).current;
 
   const patch = useCallback((change) => {
     if (change.phase) live.phase = change.phase;
@@ -74,7 +75,7 @@ export function usePractice() {
     });
   }, [live, send]);
 
-  const perform = useCallback(async (lines, stage) => {
+  const perform = useCallback(async (lines, stage, more) => {
     live.run += 1;
     const { run } = live;
     patch({ stage });
@@ -88,6 +89,7 @@ export function usePractice() {
       await live.speech.done;
       if (live.run !== run) return;
     }
+    if (more) return patch({ phase: 'waiting' }); // the next lines are on their way
     if (live.summary) return patch({ phase: 'ended', summary: live.summary, lines: [], current: null });
     if (stage === 'done') {
       live.finished = true; // the summary is on its way
@@ -108,6 +110,8 @@ export function usePractice() {
   /** `token` opens a case the visitor wrote. */
   const start = useCallback((caseFile, token) => {
     hush();
+    unlock();
+    live.more = false;
     live.caseFile = caseFile;
     live.socket?.close();
     live.summary = null;
@@ -126,8 +130,13 @@ export function usePractice() {
         refused = true;
         patch({ phase: 'failed', problem: message.reason });
       } else if (message.type === 'lines') {
-        hush(); // the server can end a practice while something is still playing
-        perform(message.lines, message.stage);
+        for (const { audio } of message.lines) if (audio && live.sound) fetchClip(audio);
+        const before = live.more ? live.performance : null;
+        live.more = Boolean(message.more);
+        if (!before) hush(); // the server can end a practice while something is still playing
+        live.performance = Promise.resolve(before).then(() => live.socket === socket && perform(message.lines, message.stage, message.more));
+      } else if (message.type === 'voices') {
+        if (live.sound) fetchEarly(message.urls);
       } else if (message.type === 'ended') {
         live.summary = message.summary;
         if (live.finished) patch({ phase: 'ended', summary: live.summary, lines: [], current: null });
@@ -155,7 +164,8 @@ export function usePractice() {
   const setSound = useCallback((on) => {
     live.sound = on;
     setSoundState(on);
-    if (!on) window.speechSynthesis?.cancel();
+    if (!on) live.speech?.cancel();
+    else unlock();
   }, [live]);
 
   const setMic = useCallback((on) => {

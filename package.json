@@ -16,6 +16,7 @@
     "demo:offline": "node src/cli.js --offline",
     "test": "node --test --test-timeout=20000",
     "phone:simulate": "node --env-file-if-exists=.env scripts/simulate-call.js",
+    "voices": "node --env-file-if-exists=.env scripts/record-voices.js",
     "check:database": "node --env-file-if-exists=.env scripts/check-database.js",
     "check:drafts": "node --env-file-if-exists=.env scripts/check-drafts.js",
     "check:model": "node --env-file-if-exists=.env scripts/check-model.js"

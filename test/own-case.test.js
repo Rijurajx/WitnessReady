@@ -111,8 +111,8 @@ test('spelled-out numbers count as numbers', () => {
 });
 
 test('"nobody told me" is not feedback about hearsay', async () => {
-  const notes = async (text) => (await new OfflineModel().feedback({ statements: [{ topic: 'other', text }] })).map((item) => item.quote);
-  assert.deepEqual(await notes('Nobody told me about a supply room.'), []);
-  assert.deepEqual(await notes('She never told me.'), []);
-  assert.deepEqual(await notes('A coworker told me about it.'), ['told me']);
+  const heard = async (text) => (await new OfflineModel().feedback({ statements: [{ topic: 'other', text }] })).some((item) => item.note_id === 'N_HEARD');
+  assert.equal(await heard('Nobody told me about a supply room.'), false);
+  assert.equal(await heard('She never told me.'), false);
+  assert.equal(await heard('A coworker told me about it.'), true);
 });

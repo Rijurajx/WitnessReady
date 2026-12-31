@@ -44,6 +44,7 @@ export class PhoneCall {
     this.#hearing = new Hearing({
       findCase,
       model,
+      onMeanwhile: (lines) => this.#speak(lines),
       onFallback: (what, error) => log('fallback', what, error.status ?? error.name),
     });
   }
@@ -124,12 +125,12 @@ export class PhoneCall {
     // The guide can be interrupted for convenience. The referee cannot.
     const testifying = this.#hearing.stage === 'employer_testimony';
     let characters = 0;
-    for (const { speaker, text } of lines) {
+    for (const { speaker, text, quote } of lines) {
       if (speaker !== this.#voice) {
         this.#send({ type: 'config', language: { code: 'en-US', voice: VOICES[speaker] ?? VOICES[this.#hearing.caseFile.employer.voice] } });
         this.#voice = speaker;
       }
-      const token = text.replace(/[<>*_#]/g, '');
+      const token = (quote ? `You said: "${quote}" ${text}` : text).replace(/[<>*_#]/g, '');
       const interruptible = !this.#hearing.done && (speaker === 'guide' || (speaker === 'employer' && testifying));
       this.#send({ type: 'text', token, last: true, interruptible });
       characters += token.length;

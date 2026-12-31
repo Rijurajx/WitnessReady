@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { FOLLOW_UPS, NOTES, remarkFor } from './remarks.js';
 
 // Chosen by measurement on 2026-12-30: larger Gemini models timed out on most or all test calls.
 // Every request goes to both, and the first good reply wins, because either can be slow on the free tier.
@@ -26,17 +27,18 @@ export class GeminiModel {
 
   /** Sends a throwaway request, because the first one is often slow. Never fails. */
   async warmUp() {
-    await this.followUp({ facts: [], statements: ['Hello.'] }).catch(() => {});
+    await this.followUp({ facts: [], statements: ['Hello.'], options: FOLLOW_UPS }).catch(() => {});
   }
 
-  async followUp({ facts, statements }) {
-    const { question } = await this.#parse(
-      z.object({ question: z.string() }),
-      `${SAFETY}\nYou write the neutral referee's next question. Ask exactly one short, open question about the vaguest or most important gap in what the caller said. ` +
-        'Do not mention any event, date, time or number that is not already in the facts or statements. Do not assume the caller did anything wrong.',
-      `<facts>\n${facts.join('\n')}\n</facts>\n<statements>\n${statements.join('\n')}\n</statements>`,
+  /** Picks the referee's next question from `options`. */
+  async followUp({ facts, statements, options }) {
+    const { question_id } = await this.#parse(
+      z.object({ question_id: z.enum(options.map((o) => o.id)) }),
+      `${SAFETY}\nYou are the neutral referee. Pick the one question that asks about the most important thing missing from what the caller just said. ` +
+        'Never pick a question the caller has already answered, or one that would sound odd as a reply to their words.',
+      `<facts>\n${facts.join('\n')}\n</facts>\n<questions>\n${options.map((o) => `${o.id}: "${o.text}" Use when: ${o.use}.`).join('\n')}\n</questions>\n<statements>\n${statements.join('\n')}\n</statements>`,
     );
-    return question;
+    return question_id;
   }
 
   async pickAnswer({ question, answers }) {
@@ -49,15 +51,14 @@ export class GeminiModel {
     return answer_id;
   }
 
+  /** Picks comments on how the caller came across. Returns [{ quote, note_id }], best first. */
   async feedback({ statements }) {
     const { items } = await this.#parse(
-      z.object({ items: z.array(z.object({ quote: z.string(), note: z.string() })) }),
-      `${SAFETY}\nGive the caller two pieces of feedback on how they communicated: clarity, order of events, answering the question first, dates, guessing versus knowing, or firsthand versus secondhand knowledge. ` +
-        'If two statements seem to conflict, say they sound different and that it could be a transcription error, without saying which is right. ' +
-        '`quote` is 3 to 20 consecutive words copied exactly from one statement. ' +
-        '`note` is one or two short spoken sentences that refer to that quote. Include one strength if there is a real one. Never criticize the caller for honestly saying they do not know or do not remember. ' +
-        'Describe the kind of detail that was clear or missing. Never supply the detail, use quotation marks, or tell the caller what to say.',
-      `<statements>\n${statements.map((s) => `${s.id} (${s.topic}): ${s.text}`).join('\n')}\n</statements>`,
+      z.object({ items: z.array(z.object({ quote: z.string(), note_id: z.enum(NOTES.map((n) => n.id)) })) }),
+      `${SAFETY}\nPick three comments on how the caller communicated, most useful first. Each uses a different note. ` +
+        '`quote` is 3 to 20 consecutive words copied exactly from one statement, and the note must be true of that quote. ' +
+        'Include one strength if there is a real one. Never criticize the caller for honestly saying they do not know or do not remember.',
+      `<notes>\n${NOTES.map((n) => `${n.id}: "${n.text}" Use when: ${n.use}.`).join('\n')}\n</notes>\n<statements>\n${statements.map((s) => `${s.id} (${s.topic}): ${s.text}`).join('\n')}\n</statements>`,
       FEEDBACK_TIMEOUT_MS,
     );
     return items;
@@ -114,8 +115,8 @@ export class GeminiModel {
 export class OfflineModel {
   async warmUp() {}
 
-  async followUp() {
-    return null; // the hearing uses its standard follow-up
+  async followUp({ options }) {
+    return options.find(({ cue }) => cue).id;
   }
 
   async pickAnswer({ question, answers }) {
@@ -125,19 +126,20 @@ export class OfflineModel {
 
   async feedback({ statements }) {
     const items = [];
-    const add = (s, note) => items.push({ quote: s.text.split(/\s+/).slice(0, 12).join(' '), note });
-    const dated = /\d|january|february|march|april|june|july|august|september|october|november|december/i;
-
-    for (const s of statements) {
-      const guess = s.text.match(/\b(i think|i guess|maybe|probably|not sure)\b/i);
-      const heard = s.text.match(/(?<!\b(nobody|no one|none of them|never|not|n['’]t)( ever)? )\b(told me|i heard|someone said|they said|apparently)\b/i);
-      if (guess) items.push({ quote: guess[0], note: 'That sounded like a guess. Make it clear which parts you know and which you do not.' });
-      else if (heard) items.push({ quote: heard[0], note: 'That was something you heard from another person. Separate it from what you saw or did yourself.' });
-      else if (s.text.split(/\s+/).length > 70) add(s, 'That answer was long. Try giving the main point first, then the details.');
-      else if (['account', 'response'].includes(s.topic) && !dated.test(s.text)) add(s, 'You did not give a date there. Dates help a listener follow the order of events.');
+    const texts = statements.map((s) => s.text);
+    const add = (id, quote) => remarkFor({ quote, note_id: id }, texts) && !items.some((item) => item.note_id === id) && items.push({ quote, note_id: id });
+    for (const { topic, text } of statements) {
+      // The quote is a few words from where the guess or hearsay starts, or the opening of the statement.
+      const from = (pattern) => text.match(pattern)?.[0].trim();
+      const opening = from(/^(\S+\s*){1,12}/) ?? '';
+      const guess = from(/\b(i think|i guess|maybe|probably|not sure)\b(\s+\S+){0,8}/i);
+      const heard = from(/\b(told me|i heard|someone said|they said|apparently)\b(\s+\S+){0,8}/i);
+      if (guess && add('N_GUESS', guess)) continue;
+      if (heard && add('N_HEARD', text.includes(` ${heard}`) ? from(/(\S+\s+){0,4}\b(told me|i heard|someone said|they said|apparently)\b(\s+\S+){0,8}/i) : heard)) continue;
+      if (add('N_LONG', opening)) continue;
+      if (['account', 'response'].includes(topic)) add('N_NO_DATE', opening);
     }
-    const clear = statements.find((s) => dated.test(s.text));
-    if (clear) add(clear, 'You were specific about when things happened, which made that easy to follow.');
-    return items.slice(0, 2);
+    for (const text of texts) add('N_DATE', text.match(/^(\S+\s*){1,12}/)?.[0].trim() ?? '');
+    return items.slice(0, 3);
   }
 }

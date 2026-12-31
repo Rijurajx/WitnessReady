@@ -24,6 +24,7 @@ export class BrowserPractice {
   #hearing;
   #model;
   #limits;
+  #voice;
   #busy = false;
   #stopRequested = false;
   #ended = false;
@@ -35,16 +36,19 @@ export class BrowserPractice {
   #maxTimer;
   #idleTimer;
 
-  /** `save(summary)` stores the practice and resolves to its id, or null for guests. It never receives the caller's words. */
-  constructor({ caseFile, send, model, save = async () => null, log = () => {}, limits = {} }) {
+  /** `voice(line)` returns the address of a line's audio, or null to use the browser's own voice.
+   * `save(summary)` stores the practice and resolves to its id, or null for guests. It never receives the caller's words. */
+  constructor({ caseFile, send, model, voice = () => null, save = async () => null, log = () => {}, limits = {} }) {
     this.#send = send;
     this.#save = save;
     this.#log = log;
     this.#model = model;
+    this.#voice = voice;
     this.#limits = { ...LIMITS, ...limits };
     this.#hearing = new Hearing({
       caseFile,
       model,
+      onMeanwhile: (lines) => this.#ended || this.#speak(lines, { more: true }),
       onFallback: (what, error) => log('fallback', what, error.status ?? error.name),
     });
   }
@@ -53,7 +57,12 @@ export class BrowserPractice {
     this.#maxTimer = setTimeout(() => this.#stop(), this.#limits.maxPractice);
     this.#stayAwake();
     this.#model.warmUp();
-    this.#send({ type: 'lines', stage: this.#hearing.stage, lines: this.#hearing.start() });
+    this.#speak(this.#hearing.start());
+  }
+
+  /** `more` means the next lines are on their way and should follow these. */
+  #speak(lines, extra) {
+    this.#send({ type: 'lines', stage: this.#hearing.stage, lines: lines.map((line) => ({ ...line, audio: this.#voice(line) })), ...extra });
   }
 
   async receive(message) {
@@ -85,7 +94,7 @@ export class BrowserPractice {
     this.#busy = false;
     if (this.#ended) return this.#hearing.clear();
     this.#track(before);
-    this.#send({ type: 'lines', stage: this.#hearing.stage, lines });
+    this.#speak(lines);
     if (this.#hearing.done) this.#end();
   }
 

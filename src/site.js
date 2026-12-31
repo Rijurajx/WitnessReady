@@ -9,6 +9,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.png': 'image/png',
+  '.mp3': 'audio/mpeg',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -48,7 +49,7 @@ export function createSite(folder) {
     res.writeHead(200, {
       'content-type': file.type,
       'content-length': body.length,
-      'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'cache-control': /^\/(assets|voices)\//.test(pathname) ? 'public, max-age=31536000, immutable' : 'no-cache',
       vary: 'accept-encoding',
       ...(zipped && { 'content-encoding': 'gzip' }),
     });

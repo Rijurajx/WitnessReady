@@ -1,4 +1,7 @@
-// Browser voices and speech recognition. Both are optional: the practice works by reading and typing.
+// Voices and speech recognition. Both are optional: the practice works by reading and typing.
+// A line plays its acted voice if it has one. The browser's own voice is the backup.
+
+import { play } from './audio.js';
 
 const synth = window.speechSynthesis;
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -29,14 +32,33 @@ function voiceFor(part) {
 }
 
 /** Says one line. `witness` is 'woman' or 'man'. Returns { done, cancel }; `done` resolves when the line ends or is cancelled. */
-export function say({ speaker, text }, { sound, witness }) {
+export function say(line, options) {
+  if (!options.sound || !line.audio) return sayPlainly(line, options);
+  let speech = play(line.audio);
+  let cancelled = false;
+  const done = speech.done.then((played) => {
+    if (played || cancelled) return undefined;
+    speech = sayPlainly(line, options);
+    return speech.done;
+  });
+  return {
+    done,
+    cancel: () => {
+      cancelled = true;
+      speech.cancel();
+    },
+  };
+}
+
+/** Uses the browser's own voice, or waits as long as reading takes. */
+function sayPlainly({ speaker, text, quote = '' }, { sound, witness }) {
   const part = speaker === 'employer' ? witness : speaker;
   let finish;
   let timer;
   const done = new Promise((resolve) => (finish = resolve));
   const readSilently = () => {
     clearTimeout(timer);
-    timer = setTimeout(finish, 700 + text.length * READING_MS);
+    timer = setTimeout(finish, 700 + (text.length + quote.length) * READING_MS);
   };
   if (sound && canSpeak) {
     const { pitch, rate } = CAST[part];
@@ -66,7 +88,9 @@ export function say({ speaker, text }, { sound, witness }) {
   };
 }
 
-const PAUSE_MS = 2_200; // people stop to think while giving testimony
+const PAUSE_MS = 2_000; // people stop to think while giving testimony
+const SHORT_PAUSE_MS = 700; // after a complete short answer
+const SHORT = /^(yes|yeah|yep|no|nope|ready|okay|i do|i'm ready|yes i do|yes i'm ready|yes please|no thank you|no thanks|repeat|stop)$/i;
 
 /** Listens until the caller pauses, then calls onDone(text). Returns a stop function that discards what was heard. */
 export function listen({ onText, onDone, onError }) {
@@ -86,7 +110,7 @@ export function listen({ onText, onDone, onError }) {
     text = Array.from(event.results, (result) => result[0].transcript.trim()).join(' ');
     onText(text);
     clearTimeout(timer);
-    timer = setTimeout(() => end(() => onDone(text)), PAUSE_MS);
+    timer = setTimeout(() => end(() => onDone(text)), SHORT.test(text.replace(/’/g, "'").replace(/[.,!?]/g, '')) ? SHORT_PAUSE_MS : PAUSE_MS);
   };
   recognition.onerror = ({ error }) => {
     if (error !== 'no-speech' && error !== 'aborted') end(() => onError(error));

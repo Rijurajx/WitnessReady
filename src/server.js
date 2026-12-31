@@ -6,6 +6,7 @@ import { buildOwnCase } from './cases/own.js';
 import { caseById, latenessCase } from './cases/index.js';
 import { RateLimit, clientAddress } from './limits.js';
 import { digest } from './passwords.js';
+import { Recordings } from './voices.js';
 
 const SECURITY_HEADERS = {
   'content-security-policy':
@@ -19,7 +20,7 @@ const SECURITY_HEADERS = {
  * One server for everything: the website, its API, browser practice and the phone line.
  * `phoneLine` and `site` are optional, so the site runs before Twilio is set up.
  */
-export function createServer({ api, store, createModel, phoneLine, site, trustProxy = false, log = () => {}, maxPractices = 20, practiceLimits }) {
+export function createServer({ api, store, createModel, phoneLine, recordings = new Recordings(), site, trustProxy = false, log = () => {}, maxPractices = 20, practiceLimits }) {
   const practices = new Set();
   const saving = new Set(); // practices that ended but are still being written to the database
   const starts = new RateLimit(20, 60 * 60_000); // per visitor
@@ -94,6 +95,7 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
         if (message.type === 'ended') ws.close();
       },
       model: createModel(),
+      voice: (line) => recordings.url(line, caseFile),
       save: async (summary) => {
         const found = await user;
         return found ? store.addSession(found.id, summary) : null;
@@ -115,6 +117,7 @@ export function createServer({ api, store, createModel, phoneLine, site, trustPr
       finish(room);
     });
     room.start();
+    recordings.forCase(caseFile).then((urls) => send({ type: 'voices', urls }));
   }
 
   /** Ends every call and practice, saves them, then stops the server. */
