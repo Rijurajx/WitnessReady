@@ -46,6 +46,12 @@ const TABLES = [
     body TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   ) STRICT`,
+  // People who opened the invite link: a random number and a count, nothing about who they are.
+  `CREATE TABLE IF NOT EXISTS guests (
+    token_hash TEXT PRIMARY KEY,
+    used INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  ) STRICT`,
   'CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id, started_at DESC)',
   'CREATE INDEX IF NOT EXISTS logins_by_user ON logins(user_id)',
 ];
@@ -103,9 +109,10 @@ export class Store {
     }
   }
 
-  /** Deletes expired cases. Running it regularly also stops Turso from archiving the database after 10 quiet days. */
+  /** Deletes expired cases and invites. Running it regularly also stops Turso from archiving the database after 10 quiet days. */
   async tidy() {
-    await this.#run('DELETE FROM own_cases WHERE expires_at <= ?', Date.now());
+    const now = Date.now();
+    await this.#together(['DELETE FROM own_cases WHERE expires_at <= ?', now], ['DELETE FROM guests WHERE expires_at <= ?', now]);
   }
 
   /** Saves a written case. Returns false if the code is taken. */
@@ -122,6 +129,17 @@ export class Store {
   }
   async deleteOwnCase(tokenHash) {
     await this.#run('DELETE FROM own_cases WHERE token_hash = ?', tokenHash);
+  }
+
+  async addGuest(tokenHash, expiresAt) {
+    await this.#run('INSERT INTO guests (token_hash, expires_at) VALUES (?, ?)', tokenHash, expiresAt);
+  }
+  /** How many practices an invited person has used, or null if they are not one. */
+  async guestUsed(tokenHash) {
+    return (await this.#first('SELECT used FROM guests WHERE token_hash = ? AND expires_at > ?', tokenHash, Date.now()))?.used ?? null;
+  }
+  async countGuest(tokenHash) {
+    await this.#run('UPDATE guests SET used = used + 1 WHERE token_hash = ?', tokenHash);
   }
 
   async #run(sql, ...args) {

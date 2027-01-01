@@ -60,7 +60,19 @@ Without this step, the Google button stays hidden.
 
 The log then says `Google sign-in: on`, with the address it returns to.
 
-## 6. Open the phone line
+## 6. Invite link
+
+Without this step, the invite link is closed.
+
+1. Pick a code of letters, numbers and hyphens, such as `try-a-hearing`.
+2. In Render, add it as `INVITE_CODE`.
+3. Share `https://YOUR-ADDRESS/invite/YOUR-CODE`.
+
+Everyone who opens the link gets 5 practices of their own, counted for 60 days. A practice counts once the referee starts asking about the case. The count lives in a cookie, so clearing cookies or switching browsers resets it. The rest of the site stays open to everyone, so give judges the main address.
+
+To close the link, remove `INVITE_CODE`. People who already opened it keep what they have left.
+
+## 7. Open the phone line
 
 This needs an upgraded Twilio account and a phone number.
 

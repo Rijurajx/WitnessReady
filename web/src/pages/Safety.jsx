@@ -10,6 +10,7 @@ const DATA = [
   ['Account details', 'Our online database, run by Turso: name, username, email, and a scrambled version of your password', 'Until you delete your account'],
   ['Email code', 'Brevo, a mail service, gets your email address to deliver your sign-up code', 'WitnessReady deletes an unfinished sign-up after it expires. Brevo keeps its own delivery records'],
   ['Google sign-in', 'If you choose it, Google tells us your name, email and a Google account number', 'Until you delete your account. We never see your Google password'],
+  ['An invite link', 'If you open one: a random number in a cookie, and how many practices it has used', 'About 60 days'],
   ['Practice history', 'The same database: case, date, length, parts reached, and how often you spoke over the witness', 'Until you delete it. Guests have none'],
 ];
 

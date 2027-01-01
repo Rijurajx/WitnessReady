@@ -12,10 +12,12 @@ import { OwnTools } from '../components/OwnTools.jsx';
 import { fetchWelcome } from '../lib/audio.js';
 import { useCase } from '../lib/case.js';
 import { clock } from '../lib/format.js';
+import { practices, useInvite } from '../lib/invite.js';
 import { STAGES, castFor } from '../lib/people.js';
 import { usePractice } from '../lib/practice.js';
 import { useScene } from '../lib/scene.js';
 import { canListen } from '../lib/speech.js';
+import { UsedUp } from './Invite.jsx';
 
 export function Practice() {
   const practice = usePractice();
@@ -23,19 +25,20 @@ export function Practice() {
   const start = () => practice.start(caseFile, own.token);
   const { phase } = practice;
   const view = phase === 'lobby' || phase === 'ended' || phase === 'failed' ? phase : 'live';
+  const invite = useInvite(view !== 'live' && view);
   return (
     <div className="room">
       <title>Practice room | WitnessReady</title>
       {/* Views switch without a fade: fading a parent would turn off the frosted glass inside it. */}
-      {view === 'lobby' && <Lobby practice={practice} start={start} id={id} own={own} caseFile={caseFile} choose={choose} />}
+      {view === 'lobby' && <Lobby practice={practice} start={start} id={id} own={own} caseFile={caseFile} choose={choose} invite={invite} />}
       {view === 'live' && <Live practice={practice} caseFile={caseFile} />}
-      {view === 'ended' && <Ended practice={practice} start={start} />}
-      {view === 'failed' && <Failed practice={practice} start={start} />}
+      {view === 'ended' && <Ended practice={practice} start={start} invite={invite} />}
+      {view === 'failed' && <Failed practice={practice} start={start} invite={invite} />}
     </div>
   );
 }
 
-function Lobby({ practice, start, id, own, caseFile, choose }) {
+function Lobby({ practice, start, id, own, caseFile, choose, invite }) {
   useScene('caller', true);
   const { user } = useAccount();
   useEffect(() => {
@@ -45,6 +48,7 @@ function Lobby({ practice, start, id, own, caseFile, choose }) {
     practice.setMic(mic);
     start();
   };
+  if (invite?.left === 0) return <NoneLeft total={invite.total} />;
   return (
     <>
       <header className="room-bar wrap"><Logo to={user ? '/dashboard' : '/'} /></header>
@@ -60,6 +64,7 @@ function Lobby({ practice, start, id, own, caseFile, choose }) {
           </div>
           {caseFile.own && <OwnTools own={own} />}
           <p className="fine">
+            {invite && `You have ${practices(invite.left)} left in your invite. `}
             {caseFile.real
               ? 'You marked this case as real, so we don’t send it or your answers to Google Gemini. Leave out names and ID numbers.'
               : `${caseFile.own ? 'Leave out real names and details.' : `Stick to ${caseFile.player.first}’s story and leave out your real details.`} Your answers go to Google Gemini, which may use them to improve its products.`}
@@ -214,9 +219,14 @@ function useClock() {
   return clock(now - start);
 }
 
-function Ended({ practice, start }) {
+const NoneLeft = ({ total }) => (
+  <main className="center-stage"><Glass className="panel is-centered"><Voice count={5} active={0} /><UsedUp total={total} /></Glass></main>
+);
+
+function Ended({ practice, start, invite }) {
   const { user } = useAccount();
   const { summary } = practice;
+  const usedUp = invite?.left === 0;
   useScene('caller', true);
   return (
     <main className="center-stage">
@@ -230,18 +240,20 @@ function Ended({ practice, start }) {
           <div><dt>Second try</dt><dd>{summary.retried ? 'Yes' : 'No'}</dd></div>
         </dl>
         <div className="actions">
-          <Button size="large" onClick={start}>Practice again</Button>
-          <Button size="large" look="soft" onClick={practice.reset}>Choose another case</Button>
-          {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="soft" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : <Button to="/sign-up" look="soft" size="large">Create an account</Button>}
+          {usedUp ? <Button to="/" size="large">Go to the home page</Button> : <><Button size="large" onClick={start}>Practice again</Button>
+          <Button size="large" look="soft" onClick={practice.reset}>Choose another case</Button></>}
+          {user ? <Button to={summary.id ? `/dashboard/history/${summary.id}` : '/dashboard'} look="soft" size="large">{summary.id ? 'See the details' : 'Dashboard'}</Button> : !invite && <Button to="/sign-up" look="soft" size="large">Create an account</Button>}
         </div>
-        {!user && <p className="fine">You practiced as a guest, so this one isn’t saved. With an account, your next practices are.</p>}
+        {invite && <p>{usedUp ? `That was the last practice in your invite. Thank you for trying WitnessReady.` : `You have ${practices(invite.left)} left in your invite.`}</p>}
+        {!user && !invite && <p className="fine">You practiced as a guest, so this one isn’t saved. With an account, your next practices are.</p>}
       </Glass>
     </main>
   );
 }
 
-function Failed({ practice, start }) {
+function Failed({ practice, start, invite }) {
   useScene('referee');
+  if (invite?.left === 0) return <NoneLeft total={invite.total} />;
   return (
     <main className="center-stage" role="alert">
       <Glass className="panel is-centered">

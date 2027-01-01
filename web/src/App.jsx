@@ -26,6 +26,7 @@ const CaseFile = page(() => import('./pages/CaseFile.jsx'), 'CaseFile');
 const PhoneLine = page(() => import('./pages/PhoneLine.jsx'), 'PhoneLine');
 const Settings = page(() => import('./pages/Settings.jsx'), 'Settings');
 const Create = page(create, 'Create');
+const Invite = page(() => import('./pages/Invite.jsx'), 'Invite');
 const NotFound = page(() => import('./pages/NotFound.jsx'), 'NotFound');
 
 /** Fetches the two pages people open next, once this one has settled. */
@@ -53,6 +54,7 @@ export function App() {
                     <Route path="/safety" element={<Safety />} />
                     <Route path="/practice" element={<Practice />} />
                     <Route path="/create" element={<Create />} />
+                    <Route path="/invite/:code" element={<Invite />} />
                     <Route path="/sign-in" element={<SignIn />} />
                     <Route path="/sign-up" element={<SignUp />} />
                     <Route path="/sign-up/google" element={<GoogleSignUp />} />

@@ -78,14 +78,32 @@ export function createServer({ api, store, createModel, phoneLine, recordings = 
     });
   }
 
-  function practice(ws, req, caseFile) {
-    if (ws.readyState !== ws.OPEN) return;
+  /** False only when we know an invited person has none left. A slow or broken database lets them in. */
+  async function hasPracticesLeft(req) {
+    let timer;
+    const tooSlow = new Promise((resolve) => (timer = setTimeout(resolve, 2_000)));
+    try {
+      const invite = await Promise.race([api.inviteFor(req), tooSlow]);
+      return !invite || invite.left > 0;
+    } catch (error) {
+      log('invite lookup failed', error.name);
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function practice(ws, req, caseFile) {
     ws.on('error', (error) => log('socket error', error.code ?? error.name));
+    const invited = api?.isInvited(req);
+    const welcome = !invited || (await hasPracticesLeft(req));
+    if (ws.readyState !== ws.OPEN) return;
     const send = (message) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(message));
     const turnAway = (reason) => {
       send({ type: 'refused', reason });
       ws.close();
     };
+    if (!welcome) return turnAway('You have used all the practices in your invite. Thank you for trying WitnessReady.');
     if (practices.size >= maxPractices) return turnAway('Every practice room is in use. Please try again in a few minutes.');
     if (!starts.allow(clientAddress(req, trustProxy))) return turnAway('You have started a lot of practices this hour. Please take a break and try again later.');
 
@@ -100,6 +118,8 @@ export function createServer({ api, store, createModel, phoneLine, recordings = 
       model: createModel(),
       voice: (line) => recordings.url(line, caseFile),
       save: async (summary) => {
+        // Only hearings that really began get here, so a false start costs an invited person nothing.
+        if (invited) await api.countPractice(req).catch((error) => log('invite not counted', error.name));
         const found = await user;
         return found ? store.addSession(found.id, summary) : null;
       },

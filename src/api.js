@@ -8,6 +8,7 @@ const LOGIN_DAYS = 14;
 const MAX_BODY = 40_000;
 const MINUTE = 60_000;
 const OWN_CASE_LIFE = 48 * 60 * MINUTE;
+const INVITE = { practices: 5, days: 60 }; // for each person who opens the invite link
 const CODE = { life: 15 * MINUTE, maxTries: 5, maxSends: 4, waitMs: 30_000 };
 
 const email = z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a valid email address.'));
@@ -35,6 +36,7 @@ const BODIES = {
   deleteAccount: z.object({ password: anyPassword }),
   deleteGoogleAccount: z.object({ email }),
   ownCase: z.object({ token: z.string().min(1).max(100) }),
+  invite: z.object({ code: z.string().min(1).max(100) }),
 };
 
 class Refusal extends Error {
@@ -47,12 +49,14 @@ class Refusal extends Error {
 
 /**
  * The website's JSON API: accounts and practice history.
- * Without a `mailer`, emails go unchecked. Without `google`, there is no Google sign-in.
+ * Without a `mailer`, emails go unchecked. Without `google`, there is no Google sign-in. Without `inviteCode`, the invite link is closed.
  */
-export function createApi({ store, createModel, mailer = null, google = null, trustProxy = false, secureCookies = true, info = {}, log = () => {} }) {
+export function createApi({ store, createModel, mailer = null, google = null, inviteCode = '', trustProxy = false, secureCookies = true, info = {}, log = () => {} }) {
   const cookieName = secureCookies ? '__Host-witnessready' : 'witnessready';
   const googleCookie = `${cookieName}-google`; // holds the sign-in’s secrets while the visitor is at Google
   const signupCookie = `${cookieName}-signup`; // points to a Google sign-up that still needs a username
+  const guestCookie = `${cookieName}-guest`; // given to people who open the invite link
+  const invites = new RateLimit(30, 60 * MINUTE);
   const byAddress = new RateLimit(60, 15 * MINUTE);
   const byAccount = new RateLimit(10, 15 * MINUTE);
   const signUps = new RateLimit(10, 60 * MINUTE);
@@ -73,6 +77,19 @@ export function createApi({ store, createModel, mailer = null, google = null, tr
     const token = loginToken(req);
     return token ? store.userByLogin(digest(token)) : null;
   };
+
+  /** What an invited person has left, or null for everyone else, who can practice freely. */
+  const inviteFor = async (req) => {
+    const token = readCookie(req, guestCookie);
+    const used = token ? await store.guestUsed(digest(token)) : null;
+    return used === null ? null : { left: Math.max(0, INVITE.practices - used), total: INVITE.practices };
+  };
+  const countPractice = async (req) => {
+    const token = readCookie(req, guestCookie);
+    if (token) await store.countGuest(digest(token));
+  };
+  const isInvited = (req) => Boolean(readCookie(req, guestCookie));
+  const opensInvite = (code) => Boolean(inviteCode) && code === inviteCode;
 
   const setCookie = (res, name, value, seconds) =>
     res.appendHeader('set-cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secureCookies ? '; Secure' : ''}`);
@@ -334,6 +351,25 @@ export function createApi({ store, createModel, mailer = null, google = null, tr
       return {};
     }),
 
+    // The invite link. Each person who accepts gets their own count. The page checks the link first, so looking at it uses nothing.
+    'GET /api/invite': async ({ req }) => ({
+      open: opensInvite(new URL(req.url, 'http://localhost').searchParams.get('code')),
+      total: INVITE.practices,
+      invite: await inviteFor(req),
+    }),
+    'POST /api/invite': async ({ req, res, body }) => {
+      const { code } = parse(BODIES.invite, body);
+      const already = await inviteFor(req);
+      if (already) return { invite: already };
+      if (!invites.allow(clientAddress(req, trustProxy))) throw new Refusal(429, 'This invite was opened many times from here. Please try again in an hour.');
+      if (!opensInvite(code)) throw new Refusal(404, 'This invite link isn’t open.');
+      const token = newToken();
+      const seconds = INVITE.days * 24 * 60 * 60;
+      await store.addGuest(digest(token), Date.now() + seconds * 1_000);
+      setCookie(res, guestCookie, token, seconds);
+      return { invite: { left: INVITE.practices, total: INVITE.practices } };
+    },
+
     // Cases people write themselves. No account is needed, and none is recorded: whoever holds the token can open the case.
     'POST /api/cases/draft': async ({ req, body }) => {
       const input = parse(Description, body);
@@ -394,7 +430,7 @@ export function createApi({ store, createModel, mailer = null, google = null, tr
     }
   }
 
-  return { handle, userFor };
+  return { handle, userFor, isInvited, inviteFor, countPractice };
 }
 
 const publicUser = (user) => ({

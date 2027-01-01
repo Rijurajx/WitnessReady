@@ -29,3 +29,6 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      # Optional: opens the invite link. Step 6 in docs/deploy.md.
+      - key: INVITE_CODE
+        sync: false

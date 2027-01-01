@@ -58,6 +58,7 @@ const api = createApi({
   createModel,
   mailer,
   google,
+  inviteCode: env.INVITE_CODE?.trim(),
   trustProxy,
   secureCookies: env.NODE_ENV === 'production',
   info: { phoneNumber: phoneReady ? env.TWILIO_PHONE_NUMBER || null : null, ai: !offline, google: Boolean(google) },
@@ -73,6 +74,7 @@ server.listen(port, async () => {
   console.log(`  Phone line: ${phoneReady ? `point your Twilio number at ${new URL('/voice', publicUrl)}` : 'off, needs TWILIO_AUTH_TOKEN and PUBLIC_URL'}`);
   console.log(`  Email codes: ${mailer ? 'on' : 'off, needs BREVO_API_KEY and EMAIL_FROM'}`);
   console.log(`  Google sign-in: ${google ? `on, returns to ${google.redirectUri}` : 'off, needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET'}`);
+  console.log(`  Invite link: ${env.INVITE_CODE?.trim() ? 'open' : 'closed, needs INVITE_CODE'}`);
   console.log(`  Accounts: ${await accounts}`);
 });
 
