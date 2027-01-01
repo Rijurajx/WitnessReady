@@ -91,6 +91,7 @@ Passwords are hashed with scrypt. Sign-in tokens are random, stored as hashes, a
 | `src/drafting.js` | Turning a description into a draft case, and checking it |
 | `src/hearing.js`, `src/guards.js` | Hearing stages and safety checks |
 | `src/instant.js`, `src/model.js` | Instant answers, Gemini calls and the offline stand-in |
+| `src/closest.js` | Finding the approved answer that fits a question, without AI, in cases people write |
 | `src/phone-line.js`, `src/phone.js` | Twilio's webhook and socket; one phone call |
 | `src/browser-practice.js` | One browser practice |
 | `src/api.js`, `src/store.js`, `src/passwords.js`, `src/limits.js` | Accounts, history and rate limits |

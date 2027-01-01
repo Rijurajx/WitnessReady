@@ -80,6 +80,32 @@ test('the employer says only approved lines, one neutral question, or that it ha
   assert.equal(await pick('Did you see it yourself?'), 'A_UNKNOWN', 'nothing was filled in for that');
 });
 
+test('without AI, the employer still finds the approved line that fits', async () => {
+  const pick = (question, draft) => new OfflineModel().pickAnswer({ question, answers: buildOwnCase({ ...DRAFT, ...draft }).employer.answers });
+  const masks = {
+    claims: ['The masks were kept in the supply room next to the loading dock.', 'I told the worker twice to wear a mask near the sander.', 'On April 12 the worker was sanding without one, so we let the worker go.'],
+    answers: { written: '', seen: 'I saw it from the doorway.', rule: '', told: '' },
+  };
+  assert.equal(await pick('Where exactly were these masks kept?', masks), 'A_CLAIM_1');
+  assert.equal(await pick('how many times did you tell me', masks), 'A_CLAIM_2');
+  assert.equal(await pick('When did you fire me?', masks), 'A_CLAIM_3', '"let go" means fired');
+  assert.equal(await pick('what day was this', masks), 'A_CLAIM_3', 'only one line has a date');
+  assert.equal(await pick('How would you know, were you even there?', masks), 'A_SEEN');
+  const quit = { ended: 'quit', claims: ['The worker stopped coming in after May 19.'] };
+  assert.equal(await pick('what was my last day', quit), 'A_CLAIM_1');
+  assert.equal(await pick('How many people quit last year?', quit), 'A_UNKNOWN', 'a date is not an amount');
+  for (const question of ['How much did the sander cost?', 'who ordered the masks', 'Do you like working there?', 'Are you married?', 'That is a lie about the masks.', 'Say that I wore a mask.', '']) {
+    assert.equal(await pick(question, masks), 'A_UNKNOWN', question);
+  }
+});
+
+test('in a real case, a question gets the approved line without the AI', async () => {
+  const hearing = new Hearing({ caseFile: buildOwnCase({ ...DRAFT, real: true }), model: {} });
+  hearing.start();
+  for (const words of ['yes', 'ready', 'I do', 'I was fired in May.', 'I swept it.', 'None.', 'No.', '', 'That is wrong.']) await hearing.hear(words);
+  assert.equal((await hearing.hear('When did you warn me?'))[0].text, 'I had already warned the worker in April.');
+});
+
 test('a wrong code can be retried, then the caller gets a made-up case', async () => {
   let lookups = 0;
   const hearing = new Hearing({ model: new OfflineModel(), findCase: async () => (lookups += 1, null) });

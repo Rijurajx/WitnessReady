@@ -15,7 +15,7 @@ export const QUESTIONS = {
   seen: {
     ask: 'Did you see it yourself? Was anyone else there?',
     topic: 'whether the witness saw it personally, how the witness knows, or who else was there',
-    loose: /\b(see|saw|seen|there|present|witness(es)?|else|heard?|how do you know|who told)\b/,
+    loose: /\b(see|saw|seen|witness(es)?|hear|heard)\b|\b(was|were) (you|anyone|anybody|someone|somebody)\b.*\b(there|present|around)\b|\b(who|anyone|anybody|someone|somebody) else\b|\bhow (do|would|did|could) you (even )?know\b|\bwho (told|was there)\b/,
   },
   rule: {
     ask: 'What exactly was the rule, or the agreement?',
@@ -25,7 +25,7 @@ export const QUESTIONS = {
   told: {
     ask: 'Did I tell you about the problem?',
     topic: 'whether the worker reported a problem, called, asked for help or explained',
-    loose: /\b(i|we) (had |already |ever )*(tell|told|call(ed)?|ask(ed)?|report(ed)?|explain(ed)?|complain(ed)?|let)\b/,
+    loose: /\b(i|we) (had |already |ever )*(tell|told|call(ed)?|ask(ed)?|report(ed)?|explain(ed)?|complain(ed)?|mention(ed)?|let (you|him|her|them|anyone) know)\b|\bmy (calls?|messages?|texts?|e-?mails?|complaints?|reports?)\b/,
   },
 };
 
@@ -44,15 +44,6 @@ const BY_ENDING = {
     crossQuestion: 'Did you talk to anyone at work about the problem before you left?',
     fact: 'The employer says the claimant quit.',
   },
-};
-
-const COMMON = new Set('a about after again all also an and any are as at be because been before but by did do does for from had has have he her him his how i in is it its me my no not of on or our she so that the their them then there they this to up us was we were what when where which who why will with worker you your'.split(' '));
-const keywords = (text) => new Set((text.toLowerCase().match(/[a-z]+|\d+/g) ?? []).filter((w) => !COMMON.has(w)));
-
-/** Matches a question that shares at least two telling words with a statement. */
-const about = (claim) => {
-  const known = keywords(claim);
-  return { test: (question) => [...keywords(question)].filter((w) => known.has(w)).length >= 2 };
 };
 
 const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
@@ -80,7 +71,7 @@ export function buildOwnCase({ real, ended, role, voice, facts, claims, answers 
         ...Object.entries(QUESTIONS)
           .filter(([key]) => answers[key])
           .map(([key, { topic, loose }]) => ({ id: `A_${key.toUpperCase()}`, source: REPORTED, topic, text: sentence(answers[key]), loose })),
-        ...claims.map((text, i) => ({ id: `A_CLAIM_${i + 1}`, source: REPORTED, topic: 'a question this statement directly answers', text: sentence(text), loose: about(text) })),
+        ...claims.map((text, i) => ({ id: `A_CLAIM_${i + 1}`, source: REPORTED, topic: 'a question this statement directly answers', text: sentence(text), claim: true })),
         { id: 'A_UNKNOWN', source: 'no_answer', topic: 'anything not covered by the other answers', text: NO_ANSWER },
       ],
     },

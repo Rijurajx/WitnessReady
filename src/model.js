@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { closestAnswer } from './closest.js';
 import { FOLLOW_UPS, NOTES, remarkFor } from './remarks.js';
 
 // Chosen by measurement on 2026-12-30: larger Gemini models timed out on most or all test calls.
@@ -120,6 +121,7 @@ export class OfflineModel {
   }
 
   async pickAnswer({ question, answers }) {
+    if (answers.some((answer) => answer.claim)) return closestAnswer(question, answers); // a case someone wrote
     const q = question.toLowerCase();
     return answers.find((answer) => answer.loose?.test(q))?.id ?? 'A_UNKNOWN';
   }
