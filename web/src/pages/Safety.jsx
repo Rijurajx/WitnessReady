@@ -5,7 +5,7 @@ import { useScene } from '../lib/scene.js';
 const DATA = [
   ['What you say or type', 'In server memory until the practice ends', 'Never saved by WitnessReady'],
   ['A case you write', 'The same database, not linked to your account. Anyone with its six-digit code can practice it by phone', 'Until you delete it, or about two days'],
-  ['Text sent to Google Gemini', "If a case isn’t marked as real: its description, your answers and your questions, to draft the case, pick a follow-up, choose the witness’s reply or pick feedback", 'We ask Gemini not to store it in its history. On the free tier, Google may still use it to improve its products'],
+  ['Text sent to Google Gemini', "If a case isn’t marked as real: its description, your answers and your questions, to draft the case, pick a follow-up, choose the witness’s reply or pick feedback. Spoken questions may be sent when you pause, just before they’re submitted", 'We ask Gemini not to store it in its history. On the free tier, Google may still use it to improve its products'],
   ['Your microphone', 'Your browser turns speech into text, and may use its own online service', "Depends on your browser. WitnessReady’s server only receives text"],
   ['Account details', 'Our online database, run by Turso: name, username, email, and a scrambled version of your password', 'Until you delete your account'],
   ['Email code', 'Brevo, a mail service, gets your email address to deliver your sign-up code', 'WitnessReady deletes an unfinished sign-up after it expires. Brevo keeps its own delivery records'],

@@ -12,9 +12,11 @@ const NO_MORE = /^(that'?s (all|it|everything)|that is (all|it|everything)|i'?m 
 const NEGATED = /\b(not|don'?t|won'?t|can'?t)\b/i;
 const STOP = /^(please )?(stop|quit|exit|goodbye|bye|end (the )?(practice|call|hearing))( please)?[.!, ]*$/i;
 const FILLER = /^((um+|uh+|er+|well|oh|hello|hi)[,.]? +)+/i; // speech transcripts often start with these
+const clean = (raw) => raw.trim().replace(/[’‘]/g, "'").replace(FILLER, ''); // phones type curly apostrophes
 const REPEAT = /\b(repeat (that|the question|it)|say (that|it) again|what was the question|come again)\b|^(please )?(repeat|pardon|sorry|what)( please)?[.!? ]*$/i;
 
 const MAX_QUESTIONS = 3; // for the employer's witness
+const MAX_EARLY = 3; // early answers per question, because the free AI tier is small
 
 const CHOICES = CASES.map(({ choice }) => `Say ${choice.say}, ${choice.about}.`).join(' ');
 const OWN_CHOICE = ' Or, if you wrote your own case on the website, say my case.';
@@ -45,6 +47,8 @@ export class Hearing {
   #questions = 0;
   #retried = false;
   #last = [];
+  #early = null; // an answer being found before the question is surely over: { text, answer }
+  #earlyTries = 0; // for this question
   #draft = null; // feedback being prepared while the caller asks questions and closes
 
   stage = 'consent';
@@ -81,8 +85,17 @@ export class Hearing {
     ]);
   }
 
+  /** Starts finding the witness's answer while the caller may still be speaking. The words are used only if they turn out to be the question. */
+  prepare(raw) {
+    const text = clean(raw);
+    if (this.stage !== 'question' || !text || text === this.#early?.text || this.#earlyTries >= MAX_EARLY) return;
+    if (isStop(text) || hasNoMore(text) || isJustYes(text) || (REPEAT.test(text) && text.length < 60)) return;
+    this.#earlyTries += 1;
+    this.#early = { text, answer: this.#employerAnswer(text) };
+  }
+
   async hear(raw) {
-    const text = raw.trim().replace(/[’‘]/g, "'").replace(FILLER, ''); // phones type curly apostrophes
+    const text = clean(raw);
     if (this.done) return [];
     if (isStop(text)) return this.#finish('Okay, stopping here. This app has cleared your answers. Goodbye.');
 
@@ -196,7 +209,10 @@ export class Hearing {
     question: async (text) => {
       if (hasNoMore(text)) return this.#lastWord();
       if (isJustYes(text)) return [referee('Go ahead and ask your question.')];
-      const answer = this.#employer(await this.#employerAnswer(text));
+      const early = this.#early?.text === text ? this.#early.answer : null;
+      this.#early = null;
+      this.#earlyTries = 0;
+      const answer = this.#employer(await (early ?? this.#employerAnswer(text)));
       this.#questions += 1;
       if (this.#questions === MAX_QUESTIONS) return [answer, ...this.#lastWord()];
       return [answer, referee('Do you have another question?')];
@@ -325,6 +341,7 @@ export class Hearing {
   /** Forgets everything, for example when the caller hangs up. */
   clear() {
     this.stage = 'done';
+    this.#early = null;
     this.#statements = [];
     this.#draft = null;
     this.#last = [];

@@ -58,8 +58,11 @@ export function usePractice() {
   const startMic = useCallback(() => {
     if (live.stopMic || !canListen) return;
     setHearing(true);
+    const question = live.stage === 'question'; // the witness needs a moment to answer these
     live.stopMic = listen({
+      question,
       onText: setDraft,
+      onLull: (text) => question && transmit({ type: 'soon', text }),
       onDone: (text) => {
         live.stopMic = null;
         setHearing(false);
@@ -73,7 +76,7 @@ export function usePractice() {
         setMicProblem(error === 'not-allowed' ? 'Your browser blocked the microphone. You can type your answers instead.' : "The microphone isn’t available here. You can type your answers instead.");
       },
     });
-  }, [live, send]);
+  }, [live, send, transmit]);
 
   const perform = useCallback(async (lines, stage, more) => {
     live.run += 1;

@@ -2,6 +2,7 @@
 
 let context = null;
 const clips = new Map(); // by address
+const files = new Map(); // fetched before the first click, when sound is not allowed yet
 
 /** Browsers only allow sound after a click, so call this from one. */
 export function unlock() {
@@ -11,14 +12,31 @@ export function unlock() {
   if (context.state !== 'running') context.resume().catch(() => {});
 }
 
+async function fetchFile(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('no recording');
+  return response.arrayBuffer();
+}
+
+/** Fetches the welcome, so the first voice starts soon after the click. `own` is for a case someone wrote. */
+export async function fetchWelcome(own) {
+  try {
+    const url = (await (await fetch('/api/voices')).json())[own ? 'own' : 'made'];
+    if (url && !files.has(url) && !clips.has(url)) files.set(url, fetchFile(url));
+    await files.get(url);
+  } catch {
+    files.clear(); // it is fetched again when it is needed
+  }
+}
+
 /** Fetches a recording once. Resolves to its sound, or to null if that failed. */
 export function fetchClip(url) {
   if (!context) return Promise.resolve(null);
   if (!clips.has(url)) {
     const load = async () => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('no recording');
-      return context.decodeAudioData(await response.arrayBuffer());
+      const file = files.get(url) ?? fetchFile(url);
+      files.delete(url); // decoding uses it up
+      return context.decodeAudioData(await file);
     };
     clips.set(url, load().catch(() => (clips.delete(url), null)));
   }

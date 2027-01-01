@@ -201,3 +201,23 @@ test('common questions skip the model; unusual ones use it', async () => {
   assert.match(textOf(await play(unusual, [...TO_QUESTION, 'How long have you been a manager?'])), /do not have an answer/);
   assert.equal(calls, 1);
 });
+
+test('an answer can be prepared early, and is used only for the same question', async () => {
+  const asked = [];
+  const pickAnswer = async ({ question }) => (asked.push(question), 'A_UNKNOWN');
+  const { hearing } = setup({ pickAnswer });
+  hearing.prepare('How long have you worked there?');
+  await play(hearing, TO_QUESTION);
+  assert.deepEqual(asked, [], 'only questions to the witness are prepared');
+  hearing.prepare('How long have you');
+  hearing.prepare('How long have you worked there?');
+  hearing.prepare('How long have you worked there?');
+  assert.match(textOf(await hearing.hear('How long have you worked there?')), /do not have an answer/);
+  assert.deepEqual(asked, ['How long have you', 'How long have you worked there?'], 'the same words are sent once');
+  await hearing.hear('Why did you not call me back?');
+  assert.equal(asked.at(-1), 'Why did you not call me back?');
+  for (const words of ['stop', 'no', 'repeat that', '']) hearing.prepare(words);
+  for (let i = 0; i < 9; i += 1) hearing.prepare(`How many people number ${i}?`);
+  assert.equal(asked.length, 6, 'at most three early tries for a question');
+  assert.equal(hearing.stage, 'question');
+});

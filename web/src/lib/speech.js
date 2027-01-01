@@ -89,20 +89,24 @@ function sayPlainly({ speaker, text, quote = '' }, { sound, witness }) {
 }
 
 const PAUSE_MS = 2_000; // people stop to think while giving testimony
+const QUESTION_PAUSE_MS = 1_200; // a question is shorter, and has a clear end
+const LULL_MS = 450; // long enough to start preparing a reply, in case they have finished
 const SHORT_PAUSE_MS = 700; // after a complete short answer
 const SHORT = /^(yes|yeah|yep|no|nope|ready|okay|i do|i'm ready|yes i do|yes i'm ready|yes please|no thank you|no thanks|repeat|stop)$/i;
 
-/** Listens until the caller pauses, then calls onDone(text). Returns a stop function that discards what was heard. */
-export function listen({ onText, onDone, onError }) {
+/** Listens until the caller pauses, then calls onDone(text). `onLull(text)` comes earlier, and they may still go on. Returns a stop function that discards what was heard. */
+export function listen({ question, onText, onLull, onDone, onError }) {
   const recognition = new Recognition();
   Object.assign(recognition, { lang: 'en-US', continuous: true, interimResults: true });
   let text = '';
   let timer;
+  let lull;
   let live = true;
   const end = (report) => {
     if (!live) return;
     live = false;
     clearTimeout(timer);
+    clearTimeout(lull);
     recognition.abort();
     report?.();
   };
@@ -110,7 +114,9 @@ export function listen({ onText, onDone, onError }) {
     text = Array.from(event.results, (result) => result[0].transcript.trim()).join(' ');
     onText(text);
     clearTimeout(timer);
-    timer = setTimeout(() => end(() => onDone(text)), SHORT.test(text.replace(/’/g, "'").replace(/[.,!?]/g, '')) ? SHORT_PAUSE_MS : PAUSE_MS);
+    clearTimeout(lull);
+    lull = setTimeout(() => onLull(text), LULL_MS);
+    timer = setTimeout(() => end(() => onDone(text)), SHORT.test(text.replace(/’/g, "'").replace(/[.,!?]/g, '')) ? SHORT_PAUSE_MS : question ? QUESTION_PAUSE_MS : PAUSE_MS);
   };
   recognition.onerror = ({ error }) => {
     if (error !== 'no-speech' && error !== 'aborted') end(() => onError(error));

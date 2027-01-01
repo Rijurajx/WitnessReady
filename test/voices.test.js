@@ -27,3 +27,12 @@ test('in a self-written case, the browser reads the person’s own words and eve
   assert.equal(recordings.url({ speaker: 'guide', text: 'Here is the case you approved. May 3.' }, own), null);
   assert.ok((await fixedLines(own)).every(({ actor }) => actor === 'guide' || actor === 'referee'));
 });
+
+test('the page can fetch the welcome before a practice starts', async () => {
+  const recordings = new Recordings();
+  const { made, own } = await recordings.welcome();
+  assert.equal(made, (await recordings.forCase(CASES[0]))[0]);
+  for (const caseFile of CASES) assert.equal((await recordings.forCase(caseFile))[0], made, 'every made-up case starts the same way');
+  for (const kind of OWN_KINDS) assert.equal((await recordings.forCase(kind))[0], own);
+  assert.ok(made && own && made !== own);
+});

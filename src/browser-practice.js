@@ -12,7 +12,8 @@ export const LIMITS = {
  * One practice hearing in a web page. The page handles the voices and the
  * microphone; this side runs the same Hearing the phone line uses.
  *
- * Page sends:  { type: 'say', text } or { type: 'quiet' } (the caller let the witness continue)
+ * Page sends:  { type: 'soon', text } (the caller may have finished a question, so an answer can be prepared)
+ *              { type: 'say', text } or { type: 'quiet' } (the caller let the witness continue)
  * Page gets:   { type: 'lines', stage, lines } and finally { type: 'ended', summary }
  */
 export class BrowserPractice {
@@ -71,6 +72,8 @@ export class BrowserPractice {
     if (message?.type === 'say' && typeof message.text === 'string') {
       const text = message.text.trim().slice(0, MAX_TEXT);
       if (text) await this.#hear(text);
+    } else if (message?.type === 'soon' && typeof message.text === 'string' && !this.#busy) {
+      this.#hearing.prepare(message.text.trim().slice(0, MAX_TEXT));
     } else if (message?.type === 'quiet' && this.#hearing.stage === 'employer_testimony') {
       await this.#hear('');
     }

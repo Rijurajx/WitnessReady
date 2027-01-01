@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
+import { latenessCase } from './cases/index.js';
 import { buildOwnCase } from './cases/own.js';
 import { Hearing } from './hearing.js';
 import { FOLLOW_UPS, NOTES } from './remarks.js';
@@ -77,6 +78,12 @@ export class Recordings {
   #file(actor, text) {
     const name = recordingName(actor, text);
     return this.#files.has(name) ? `/voices/${name}` : null;
+  }
+
+  /** The first thing anyone hears, so the page can fetch it before the practice starts. */
+  async welcome() {
+    const [made, own] = await Promise.all([latenessCase, OWN_KINDS[0]].map((caseFile) => this.forCase(caseFile)));
+    return { made: made[0] ?? null, own: own[0] ?? null };
   }
 
   /** The recordings a hearing may need, so the page can fetch them early. */

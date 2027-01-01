@@ -31,6 +31,9 @@ export function createServer({ api, store, createModel, phoneLine, recordings = 
     const path = req.url.split('?')[0];
     if (path === '/health') return res.end('ok');
     if (path === '/voice' && phoneLine) return phoneLine.handle(req, res);
+    if (path === '/api/voices') {
+      return recordings.welcome().then((urls) => res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }).end(JSON.stringify(urls)));
+    }
     if (path.startsWith('/api/') && api) return api.handle(req, res);
     if (site) return site(req, res);
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found. If you expected the website, run: npm run build');

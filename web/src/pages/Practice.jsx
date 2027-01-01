@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast.jsx';
 import { Button, Glass, Logo, Speaker } from '../components/ui.jsx';
 import { useAccount } from '../lib/account.jsx';
 import { OwnTools } from '../components/OwnTools.jsx';
+import { fetchWelcome } from '../lib/audio.js';
 import { useCase } from '../lib/case.js';
 import { clock } from '../lib/format.js';
 import { STAGES, castFor } from '../lib/people.js';
@@ -37,6 +38,9 @@ export function Practice() {
 function Lobby({ practice, start, id, own, caseFile, choose }) {
   useScene('caller', true);
   const { user } = useAccount();
+  useEffect(() => {
+    fetchWelcome(id === 'own');
+  }, [id]);
   const begin = (mic) => {
     practice.setMic(mic);
     start();

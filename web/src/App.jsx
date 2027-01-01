@@ -10,8 +10,10 @@ import { Landing } from './pages/Landing.jsx';
 
 const page = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })));
 const auth = () => import('./pages/Auth.jsx');
+const practice = () => import('./pages/Practice.jsx');
+const create = () => import('./pages/Create.jsx');
 const Safety = page(() => import('./pages/Safety.jsx'), 'Safety');
-const Practice = page(() => import('./pages/Practice.jsx'), 'Practice');
+const Practice = page(practice, 'Practice');
 const SignIn = page(auth, 'SignIn');
 const SignUp = page(auth, 'SignUp');
 const GoogleSignUp = page(auth, 'GoogleSignUp');
@@ -23,10 +25,19 @@ const HistoryDetail = page(() => import('./pages/HistoryDetail.jsx'), 'HistoryDe
 const CaseFile = page(() => import('./pages/CaseFile.jsx'), 'CaseFile');
 const PhoneLine = page(() => import('./pages/PhoneLine.jsx'), 'PhoneLine');
 const Settings = page(() => import('./pages/Settings.jsx'), 'Settings');
-const Create = page(() => import('./pages/Create.jsx'), 'Create');
+const Create = page(create, 'Create');
 const NotFound = page(() => import('./pages/NotFound.jsx'), 'NotFound');
 
+/** Fetches the two pages people open next, once this one has settled. */
+function fetchNextPages() {
+  const fetchThem = () => [practice, create].forEach((load) => load().catch(() => {})); // opening the page tries again
+  const soon = () => (window.requestIdleCallback ? requestIdleCallback(fetchThem, { timeout: 2_000 }) : setTimeout(fetchThem, 500));
+  if (document.readyState === 'complete') soon();
+  else window.addEventListener('load', soon, { once: true });
+}
+
 export function App() {
+  useEffect(fetchNextPages, []);
   return (
     <>
       <Backdrop />
