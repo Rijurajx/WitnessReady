@@ -130,7 +130,7 @@ export class PhoneCall {
         this.#send({ type: 'config', language: { code: 'en-US', voice: VOICES[speaker] ?? VOICES[this.#hearing.caseFile.employer.voice] } });
         this.#voice = speaker;
       }
-      const token = (quote ? `You said: "${quote}" ${text}` : text).replace(/[<>*_#]/g, '');
+      const token = (quote ? `You said: "${quote}${/[.!?]$/.test(quote) ? '' : '.'}" ${text}` : text).replace(/[<>*_#]/g, '');
       const interruptible = !this.#hearing.done && (speaker === 'guide' || (speaker === 'employer' && testifying));
       this.#send({ type: 'text', token, last: true, interruptible });
       characters += token.length;

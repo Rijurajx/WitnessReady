@@ -168,6 +168,15 @@ test('model failures never break the hearing', async () => {
   assert.deepEqual(fallbacks.sort(), ['employer answer', 'feedback', 'follow-up']);
 });
 
+test('a clear guess comes first in the feedback, even if the AI misses it', async () => {
+  const { hearing } = setup({ feedback: async () => [{ quote: 'I called the store', note_id: 'N_FIRSTHAND' }, { quote: 'One written warning', note_id: 'N_DIRECT' }] });
+  const inputs = [...TO_QUESTION];
+  inputs[3] = 'I was fired because my bus broke down and I think I got in around 9:25.';
+  const shown = (await play(hearing, [...inputs, 'no', 'no'])).filter((l) => l.quote);
+  assert.deepEqual(shown.map((l) => l.quote), ['I think I got in around 9:25', 'I called the store']);
+  assert.match(shown[0].text, /sounded like a guess/);
+});
+
 test('feedback that does not fit the words is dropped', async () => {
   const { hearing } = setup({ feedback: async () => [
     { quote: 'I never got warned', note_id: 'N_DATE' }, // never said

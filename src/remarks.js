@@ -53,9 +53,9 @@ export const NOTES = [
   { id: 'N_HEARD', text: 'That was something you heard from another person. Separate it from what you saw or did yourself.', use: 'the quote reports what the caller was told by someone', fits: (q) => HEARD.test(q) },
   { id: 'N_LONG', text: 'That answer was long. Try giving the main point first, then the details.', use: 'the statement is very long', fits: (q, s) => count(s) > 60 },
   { id: 'N_NO_DATE', text: 'You did not say when that happened. Dates help a listener follow the order of events.', use: 'the quote describes an event, and the statement has no date or time', fits: (q, s) => !DATED.test(s) },
-  { id: 'N_DATE', text: 'You were specific about when that happened, which made it easy to follow.', use: 'strength: the quote has a date or time', fits: (q) => DATED.test(q) },
+  { id: 'N_DATE', text: 'You were specific about when that happened, which made it easy to follow.', use: 'strength: the quote has a date or time', fits: (q, s) => DATED.test(q) && !overlapsGuess(q, s) },
   { id: 'N_DIRECT', text: 'You answered the question first, and then gave the reason. That was easy to follow.', use: 'strength: the answer comes first, with a reason after it', fits: (q, s) => count(s) >= 6 },
-  { id: 'N_FIRSTHAND', text: 'You described something you did or saw yourself, and that came across clearly.', use: 'strength: the quote is a clear firsthand action, such as "I called"', fits: (q) => /\bI\b/i.test(q) && !GUESS.test(q) && !HEARD.test(q) },
+  { id: 'N_FIRSTHAND', text: 'You described something you did or saw yourself, and that came across clearly.', use: 'strength: the quote is a clear firsthand action, such as "I called"', fits: (q, s) => /\bI\b/i.test(q) && !GUESS.test(q) && !HEARD.test(q) && !overlapsGuess(q, s) },
   { id: 'N_ORDER', text: 'You told that in the order it happened, so it was easy to follow.', use: 'strength: several events, told in order', fits: (q, s) => count(s) >= 10 },
   { id: 'N_HONEST', text: 'You were open about what you do not know or remember. That is fine to say.', use: 'strength: the caller honestly says they do not know or remember', fits: (q) => UNKNOWN.test(q) },
   { id: 'N_VAGUE', text: 'That part was general. One specific example would make it easier to picture.', use: 'the quote is vague, such as "stuff happened"' },
@@ -67,6 +67,40 @@ export const NOTES = [
   { id: 'N_DIFFERENT', text: 'This sounded different from something else you said. It could be a transcription error, so check that both parts are what you meant.', use: 'the quote seems to conflict with another statement', fits: (q, s, howMany) => howMany > 1 },
   { id: 'N_MISSED', text: 'That did not quite answer the question. Listen for what is being asked, and start there.', use: 'the statement does not answer what its topic asks' },
 ];
+
+// A clear guess is a date, time or amount with doubt right next to it, such as "I think I got in around 9:25".
+// Opinions ("I think that's unfair") and honest gaps ("I don't remember") are not guesses.
+const DOUBT = /\b(i think|i guess|i believe|i suppose|maybe|probably|possibly|might have|must have been|if i remember (right|correctly)|i['’]?m not (really |totally |completely )?sure)\b/gi;
+const AMOUNT = '\\d[\\d:,.]*|january|february|march|april|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|yesterday|once|twice|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|noon|midnight';
+const REST = `(?:[\\s]+(?:(?:or|to)[\\s]+(?:${AMOUNT})|${AMOUNT}|\\d+(?:st|nd|rd|th)|times?|minutes?|hours?|days?|weeks?|months?|am|pm|a\\.m|p\\.m|o['’]clock)(?![\\w]))*`; // "10" in "September 10", "or three times"
+const NEAR_AFTER = new RegExp(`^(?:[\\s,]+(?!(?:because|but|so|then|unfair|wrong)\\b)[\\w'’$-]+){0,7}?[\\s,]+\\$?(?:${AMOUNT}|may \\d+)(?:am|pm|st|nd|rd|th)?(?![\\w])${REST}`, 'i');
+const NEAR_BEFORE = new RegExp(`(?:\\b[\\w'’$-]+[\\s]+){0,5}\\$?\\b(?:${AMOUNT}|may \\d+)(?:[\\s]+(?!(?:because|but|and|so)\\b)[\\w'’$-]+){0,2},?[\\s]+$`, 'i');
+
+/** Where a clear guess is in the text, as [start, end], or null. */
+function guessIn(text) {
+  for (const { index, 0: doubt } of text.matchAll(DOUBT)) {
+    if (/\b(do|did|does|would|don['’]?t|didn['’]?t) (you )?$/i.test(text.slice(0, index))) continue; // "do you think"
+    const end = index + doubt.length;
+    const after = text.slice(end).split(/[.?!](?:\s|$)/)[0].match(NEAR_AFTER);
+    if (after) return [index, end + after[0].length];
+    const before = text.slice(0, index).match(NEAR_BEFORE);
+    // "On May 3 I think they were wrong" is an opinion, so the doubt has to end the thought.
+    if (before && /^\s*([.,?!]|but\b|and\b|$)/i.test(text.slice(end))) return [before.index, end];
+  }
+  return null;
+}
+
+/** The caller's words when they guess at a date, time or amount, or null. */
+export function clearGuess(text) {
+  const at = guessIn(text);
+  return at && text.slice(...at).trim().replace(/[.,]+$/, '');
+}
+
+function overlapsGuess(quote, statement) {
+  const at = guessIn(statement);
+  const start = statement.toLowerCase().indexOf(quote.toLowerCase());
+  return Boolean(at) && start >= 0 && start < at[1] && start + quote.length > at[0];
+}
 
 const squash = (text) => text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
 

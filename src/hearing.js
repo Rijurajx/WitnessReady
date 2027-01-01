@@ -2,7 +2,7 @@ import { assertEmployerLine } from './guards.js';
 import { CASES } from './cases/index.js';
 import { instantAnswer, isQuestion } from './instant.js';
 import { OfflineModel } from './model.js';
-import { followUpsFor, remarkFor } from './remarks.js';
+import { clearGuess, followUpsFor, remarkFor } from './remarks.js';
 
 const backup = new OfflineModel(); // keyword rules, used when the model is slow or fails
 
@@ -296,6 +296,9 @@ export class Hearing {
     const picked = (await this.#ask('feedback', () => this.#model.feedback({ statements }))) ?? (await backup.feedback({ statements }));
     const fitting = picked.map((item) => remarkFor(item, texts)).filter(Boolean);
     if (fitting.length < picked.length) this.#onFallback('feedback', new Error('did not fit the words'));
+    // A clear guess always comes first, whether or not the AI noticed it.
+    const guess = texts.map(clearGuess).find(Boolean);
+    if (guess) fitting.unshift(remarkFor({ quote: guess, note_id: 'N_GUESS' }, texts));
     const safe = fitting.filter((item, i) => fitting.findIndex(({ note }) => note === item.note) === i);
     return safe;
   }

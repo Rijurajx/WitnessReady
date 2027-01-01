@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isSafeFeedback, isSafeFollowUp } from '../src/guards.js';
 import { OfflineModel } from '../src/model.js';
-import { FOLLOW_UPS, NOTES, followUpsFor, remarkFor } from '../src/remarks.js';
+import { FOLLOW_UPS, NOTES, clearGuess, followUpsFor, remarkFor } from '../src/remarks.js';
 
 test('every written remark is neutral and adds no facts', () => {
   for (const { text } of FOLLOW_UPS) assert.ok(isSafeFollowUp(text, []), text);
@@ -41,4 +41,29 @@ test('the built-in rules pick sensible remarks', async () => {
   assert.equal(await ask('My bus broke down on May 3.'), 'F_ORDER');
   const [first] = await model.feedback({ statements: [{ topic: 'account', text: 'It just ended one day.' }] });
   assert.equal(first.note_id, 'N_NO_DATE');
+});
+
+test('a clear guess is a date, time or amount with doubt next to it', () => {
+  const guesses = {
+    'My bus broke down and I think I got in around 9:25.': 'I think I got in around 9:25',
+    'It was maybe September 10 when I asked him.': 'maybe September 10',
+    'I was off on August 4, I think.': 'I was off on August 4, I think',
+    'I guess I called two or three times.': 'I guess I called two or three times',
+    'um so i think it was like in may 3 or something': 'i think it was like in may 3',
+    'They probably warned me twice.': 'probably warned me twice',
+    'It was fifteen minutes I think but she was mad.': 'It was fifteen minutes I think',
+  };
+  for (const [said, quote] of Object.entries(guesses)) assert.equal(clearGuess(said), quote, said);
+  const fine = [
+    'I got in at 9:25.', 'I got in around 9:25.', 'I think that was unfair.', 'I do not remember the date.', 'I think she was wrong because on October 28 we only talked.',
+    'On May 3 I think they treated me badly.', 'Maybe she was angry.', 'Do you think 9:25 is late?', "I'm not sure. I called at 8:50.", 'I think I did my best. I worked there two years.', '',
+  ];
+  for (const said of fine) assert.equal(clearGuess(said), null, said);
+});
+
+test('a guess is never praised as specific', () => {
+  const said = ['It was maybe September 10 when I asked him. He said no on September 12.'];
+  assert.equal(remarkFor({ quote: 'It was maybe September 10', note_id: 'N_DATE' }, said), null);
+  assert.equal(remarkFor({ quote: 'September 10 when I asked him', note_id: 'N_DATE' }, said), null);
+  assert.ok(remarkFor({ quote: 'He said no on September 12', note_id: 'N_DATE' }, said));
 });
